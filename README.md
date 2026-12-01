@@ -69,6 +69,11 @@ Grad-CAM pointing game: 0.704 vs chance 0.171.
 Thesis-Works/
 ├── README.md
 ├── LICENSE
+├── notebooks/
+│   └── phase1-rsna/  # Phase 1 notebooks: Colab, Kaggle (1 or 2 GPUs) and local PC, each for website or Kaggle data
+├── reports/          # FYDP Phase-I progress report (.docx + .pdf)
+├── slides/           # Phase-I evaluation slides (.pptx + .pdf)
+├── figures/          # methodology diagrams and roadmap (.png + .pdf)
 ├── artifacts/        # notebooks, code, figures and documents synced from Claude artifacts
 │   └── <name>/
 ├── docs/
@@ -83,7 +88,8 @@ The `artifacts/`, `docs/project/` and `sync/` folders are filled by an automated
 ---
 
 ## Running the notebooks
-- Built for **Kaggle (2 × T4)**, **Google Colab (1 × T4)** or a local GPU. Each notebook detects its environment.
+- Built for **Kaggle (1 or 2 × T4)**, **Google Colab (1 × T4)** or a local NVIDIA GPU. Each notebook detects its environment; the instructions are in its first cell.
+- Phase 1 full run at 224 px: about 7–9 h on one T4, 4–6 h on two. Run once with `SMOKE = True` first.
 - Datasets are **not** included in this repository. Download them from their official sources:
   - RSNA Pneumonia Detection Challenge — Kaggle or RSNA
   - Kermany et al. 2018 — Mendeley Data (CC BY 4.0)
