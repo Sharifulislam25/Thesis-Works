@@ -1,0 +1,231 @@
+Lungs Disease Thesis — Resource Index
+ Dec 1, 2026 · ​Octolock
+
+Every link, artifact, sheet, notebook and file produced for the thesis so far, grouped by
+type, newest first within each table.
+
+
+1. Core documents
+Start with the master report; it is the single self-contained record and links nothing it
+depends on.
+
+
+ Artifact                           Type       Last         What it holds
+                                               updated
+
+ Lungs Disease Thesis — Project     Doc        30 Nov       Sections 1–14 + 13a notebook
+ Overview (master report)                                   inventory and timeline; update
+                                                            log
+
+ Lungs Disease Thesis —             Doc        30 Nov       Journey doc made in another
+ Research Journey, Notebooks                                chat today
+ and Links
+
+ Phase 1 Methodology —              Doc        30 Nov       12-section Phase 1 method, 224
+ Supervised and Mean Teacher                                px, paper-style figure
+ Baselines (RSNA)
+
+ FYDP Phase-I Evaluation Brief      Web        22 Nov       Committee checklist, baselines,
+                                    page                    §8 Phase-II SSL design
+
+ Semi-Supervised Chest X-Ray        Doc        9 Nov        Task, datasets, FAPL, Q1 matrix
+ Research Plan (full plan)
+
+ ChestX SSL Sprint (2-week          Web        9 Nov        Shared ticks for 10–23 Nov
+ tracker)                           page                    sprint
+
+ Semi-supervised learning: thesis   Doc        15 Nov       Methods, formulas, FAPL
+ defense guide                                              notation, defense Q&A
+
+ PneumoSSL Thesis Stages            Doc        13 Nov       Early stage plan
+
+ Semi-Supervised Chest X-ray        Doc        11 Nov       Early master plan (superseded)
+ Thesis: Master Plan
+
+
+
+
+                                                                                            Page 1 of 5
+ Artifact                           Type      Last         What it holds
+                                              updated
+
+ Methodology and Experimental       Doc       12 Nov       Early methodology
+ Design                                                    (superseded)
+
+ Pneumonia SSL: Methodology         Doc       12 Nov       First notebook design
+ and Notebook v1
+
+ First Step: Run Notebook 00        Doc       13 Nov       Setup instructions
+
+ PneumoSSL Quick Start              Web       14 Nov       Quick-start page
+                                    page
+
+ ChestX Toy Project — Dataset &     Doc       9 Nov        Toy project
+ Methodology
+
+ Cross-Hospital Chest X-ray         Doc       11 Oct       Origin of the cross-population
+ Classification: End-to-End                                idea
+ Research Pipeline
+
+
+
+
+2. Literature, sheets (Excel) and analysis
+The unified matrix merges all paper lists (90 papers); the other sheets are kept for their
+screening logs.
+
+
+ Artifact                            Type    Last          What it holds
+                                             updated
+
+ Literature Review Matrix —          Sheet   22 Nov        24 columns, themes, gap links
+ Semi-Supervised Pneumonia CXR                             G1–G5; downloads as .xlsx
+ (unified, 90 papers)
+
+ RSNA Pneumonia dataset: Q1/Q2       Sheet   17–18 Nov     Papers using RSNA directly +
+ literature review (28 papers)                             SSL wider-criteria tab (30) +
+                                                           screening log
+
+ Literature Review — Semi-           Doc     22 Nov        Chapter-2 draft
+ Supervised Pneumonia Detection
+ on RSNA (2024–2026)
+
+
+
+
+                                                                                           Page 2 of 5
+ Artifact                             Type     Last      What it holds
+                                               updated
+
+ RSNA Pneumonia Dataset — In-         Doc      22 Nov    Reader reliability, Not Normal
+ Depth Analysis, SSL Use and                             pool, shortcuts, subset sampler
+ Literature
+
+ Paper analysis: Shakil et al. 2026   Doc      15 Nov    What to adopt for FAPL
+ (MT-FixMatch++)
+
+ CLCP-MT Base Paper Analysis          Doc      27 Oct    Closest method to FAPL
+
+ Pneumonia Chest X-ray:               Doc      15 Nov    Dataset and base-paper survey
+ Datasets, Base Papers & SSL ML
+ + DL Results
+
+ Pneumonia datasets: details and      Doc      15 Nov    Dataset comparison
+ combined-use plan
+
+ Kermany pediatric pneumonia:         Doc      16 Nov    Kermany track results
+ research report
+
+ Kermany pediatric pneumonia:         Doc      16 Nov    Chapter drafts
+ thesis chapter drafts (Ch. 1–6)
+
+ Pediatric pneumonia with few         Slides   16 Nov    15 slides + examiner Q&A
+ labels (Kermany slides)
+
+ Literature Review: Adversarially     Doc      24 Nov    Side topic (lung cancer)
+ Altered Images in Lung Cancer
+ Diagnosis
+
+ R&D Report: Networked Multi-         Doc      20 Nov    Compute option for long runs
+ PC GPU Cluster
+
+
+
+
+3. Notebooks and files delivered in chat
+These were sent as file cards inside chats, not stored online; keep your downloaded
+copies (Drive / Kaggle) as the master.
+
+
+
+
+                                                                                        Page 3 of 5
+File                                             Built    Track        Status
+
+Six RSNA Phase 1 notebooks:                      29–30    RSNA Phase   CPU test passed;
+RSNA_Phase1_website.ipynb,                       Nov      1, 224 px    GPU run pending
+RSNA_Phase1_kaggle.ipynb (Colab), +
+Kaggle 2 × T4 and local-PC versions of each
+
+LIDC_IDRI_handcrafted_SSL.ipynb                  28       LIDC-IDRI    40-patient test
+                                                 Nov                   passed
+
+RSNA_SSL_MTFixMatchPP_2xT4.ipynb (v1,            22–23    RSNA Phase   90 runs done; re-
+v2) + report_cell.py →                           Nov      2            run needed
+ssl_rsna_report/report.html
+
+Team Kaggle notebook Part 1 v2 + Parts 2–5       20–22    RSNA         v3 run: AUROC
+(v3, v3_1, v4) + ssl_splits.csv                  Nov                   0.987
+
+RSNA_pneumonia_data_preparation.ipynb            18 Nov   RSNA         Verified
+
+kermany_track.zip                                16 Nov   Kermany      Executed on CPU
+(Kermany_3class_FAPL.ipynb,
+Kermany_train_experiments.ipynb, src/,
+results/, figures/, app/)
+
+phase1_methodology_paper.png / .pdf              29–30    Figure       224 px version
+                                                 Nov
+
+final_defense_roadmap.png / .pdf                 29–30    Figure       Dec 2026 – Jun
+                                                 Nov                   2027, gates G1–
+                                                                       G5
+
+FYDP Phase-I progress report + evaluation        29–30    Reports      Updated to 224
+slides (DIU templates)                           Nov                   px
+
+build.py, readers.py, analysis.py, subset_d.py   22       RSNA         Lost with that
+                                                 Nov      analysis     session (not
+                                                                       saved)
+
+Five team-shared Kaggle notebooks (U-Net         18 Nov   Reference    Ideas reused, not
+lungs, VGG16 opacity, 2 × Mask R-CNN, CNN                 only         run
+segmentation)
+
+
+
+
+                                                                                        Page 4 of 5
+4. Data sources, code, project docs and chats
+
+ Resource                                   Link / location                       Use
+
+ RSNA Pneumonia adjudicated release         rsna.org (public S3)                  Phase 1 website data
+
+ RSNA Pneumonia Kaggle stage 2 + NIH        kaggle.com rsna-pneumonia-            Kaggle data; mapping
+ mapping JSON                               detection-challenge                   file gives patient IDs
+
+ Kermany pediatric CXR (Mendeley v2)        data.mendeley.com                     Kermany track
+
+ LIDC-IDRI                                  TCIA API via pylidc                   LIDC track
+
+ SRC-MT code (base paper)                   github.com/liuquande/SRC-MT           Reproduction
+
+ MT-FixMatch++ code (Shakil et al.)         github.com/shahriarshakil0/Liver-     Hyper-parameters
+                                            Fibrosis-Staging
+
+ Project docs (Lungs Disease thesis         research-plan-summary, rsna-track-    Running summaries
+ project)                                   summary, kermany-track-summary,       Claude reads each
+                                            lidc-idri-track-summary, kaggle-      chat
+                                            notebook-references
+
+ This chat                                  session                               Notebook inventory,
+                                                                                  this index
+
+ Project uploads (1 Dec):                   Lungs Disease thesis project (files   Stored copies of the
+ RSNA_pneumonia_full_v3.ipynb,              and docs)                             chat-delivered
+ RSNA_SSL_MTFixMatchPP_2xT4.ipynb,                                                notebooks and sheet;
+ RSNA_Phase1 Local / Kaggle2GPU / Colab                                           new master copies
+ WebsiteData notebooks, Literature matrix
+ CSV export, photo_2026-11-29 image
+
+
+Links to the other chats in the Lungs Disease thesis project cannot be read by Claude
+(the project exposes only its docs). Paste them in a comment and the daily update will add
+them here.
+
+
+
+
+                                                                                                    Page 5 of 5
+

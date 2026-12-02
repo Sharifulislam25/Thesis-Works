@@ -1,0 +1,11 @@
+<section id="fapl" data-transition="fade">
+<p class="eyebrow">Method</p>
+<h2>FAPL: a pseudo-label is used only if three independent checks agree</h2>
+<div class="cards">
+<div class="card"><p class="gate-num">1</p><h3>Adaptive confidence</h3><p>The EMA teacher’s confidence must clear a per-class threshold that tracks its own average confidence for that class (0.80–0.99).</p></div>
+<div class="card"><p class="gate-num">2</p><h3>Independent kNN vote</h3><p>Among the 10 nearest labeled images in RAD-DINO space, at least 60% must carry the same label.</p></div>
+<div class="card"><p class="gate-num">3</p><h3>Evidence in the lungs</h3><p>For bacterial or viral, at least 60% of the Grad-CAM mass must fall inside the lung atlas.</p></div>
+</div>
+<p style="margin-top:40px">Every unlabeled image still feeds the Mean Teacher consistency loss; the gates only decide which ones also get a hard pseudo-label. Because the unlabeled images’ true labels are known (never used for training), each gate’s precision can be measured directly.</p>
+<aside>All three gates were fixed before any run. After the first runs showed that gate 3 rejected almost every pneumonia pseudo-label, a calibrated version was added: its threshold per class is the 25th percentile of the lung fraction on labeled images the teacher gets right. Both versions are reported, the pre-specified one first.</aside>
+</section>

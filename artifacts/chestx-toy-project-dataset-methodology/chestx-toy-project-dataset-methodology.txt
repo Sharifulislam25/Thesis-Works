@@ -1,0 +1,211 @@
+ChestX Toy Project — Dataset &
+Methodology
+ Nov 10, 2026 · ​Octolock
+
+
+
+In short
+We taught a ResNet-18 neural network to spot 14 lung and chest conditions on X-ray
+images, and built every step of the ML pipeline in one Colab notebook that runs in under
+10 minutes.
+
+   Data: ChestMNIST, 112,120 chest X-rays from the NIH ChestX-ray14 dataset, shrunk to
+   64×64 pixels. Split 70% train, 10% validation, 20% test.
+   Labels: 14 findings — atelectasis, cardiomegaly, effusion, infiltration, mass, nodule,
+   pneumonia, pneumothorax, consolidation, edema, emphysema, fibrosis, pleural
+   thickening, hernia. One X-ray can have none, one or several.
+   Challenge: the labels are very uneven. Infiltration appears in 17.7% of images, hernia
+   in 0.18%, and 54% of images show no finding at all.
+   Purpose: learning how an ML pipeline works. Not for medical use.
+
+
+Models used
+One model is trained — a ResNet-18 — and it is compared against a do-nothing baseline.
+
+
+ Model                      What it is                          Role
+
+ ResNet-18 (pretrained      an 18-layer convolutional neural    the main model; its last layer
+ on ImageNet)               network, 11.2 million parameters,   is replaced with 14 outputs,
+                            already trained on everyday         one per finding
+                            photos
+
+ "Always healthy"           a rule that predicts no finding     shows what learning nothing
+ baseline                   for every image                     scores: 94.7% accuracy but
+                                                                an AUC of only 0.5
+
+
+The baseline is why the notebook judges models by AUC, not accuracy: with so many
+healthy labels, accuracy looks high even for a model that does nothing.
+
+
+
+
+                                                                                            Page 1 of 6
+Techniques used
+Twelve techniques carry the pipeline, from preparing the images to explaining the model's
+decisions.
+
+
+ Technique                    What it does, in plain words
+
+ Multi-label classification   the model gives 14 separate yes/no probabilities,
+                              so one X-ray can show several findings
+
+ Transfer learning            start from a network that already knows shapes
+                              and textures, then retrain it on X-rays
+
+ Train-only normalization     rescale pixel values using statistics from the
+                              training images only, so test data never leaks in
+
+ Data augmentation            small random rotations, shifts and zooms make
+                              each epoch look slightly different, which reduces
+                              overfitting; no mirror flips, since the heart sits on
+                              one side
+
+ Weighted loss                missing a rare finding costs more (up to 23× for
+                              hernia), so the model does not ignore rare
+                              conditions
+
+ Learning-rate schedule       the model takes big learning steps at first and
+                              smaller ones later (cosine decay)
+
+ Mixed precision              uses 16-bit numbers on the GPU to train faster
+
+ Checkpointing                after every epoch, keep the version of the model
+                              that scored best on validation data
+
+ Time budget                  training stops before an epoch that would go past 6
+                              minutes, keeping the notebook under 10
+
+ Threshold tuning             for each finding, choose the yes/no cut-off that
+                              works best on validation data
+
+ ROC-AUC and F1 evaluation    AUC measures how well sick images are ranked
+                              above healthy ones (0.5 = guessing, 1.0 = perfect);
+                              F1 measures the yes/no calls
+
+ Grad-CAM                     draws a heatmap showing which part of the X-ray
+                              drove a prediction
+
+
+
+
+                                                                                      Page 2 of 6
+Tools used
+Everything runs in Python on free platforms; PyTorch does the deep learning and scikit-
+learn does the scoring.
+
+
+ Tool                               Used for
+
+ Python                             the language of the whole notebook
+
+ PyTorch                            building, training and running the neural network
+                                    on the GPU
+
+ torchvision                        the pretrained ResNet-18 model
+
+ MedMNIST ( medmnist )              downloading ChestMNIST with its labels and fixed
+                                    splits
+
+ scikit-learn                       ROC-AUC, F1, ROC curves and the confusion
+                                    matrix
+
+ NumPy and pandas                   handling image arrays and results tables
+
+ Matplotlib and seaborn             all charts, image grids and heatmaps
+
+ Pillow                             resizing a new image before diagnose() predicts
+                                    on it
+
+ Google Colab (T4 GPU) or Kaggle    running the notebook for free in the browser
+
+ Google Drive                       hosting the shareable notebook link
+
+
+
+
+Methodology: from raw data to prediction
+The pipeline runs in six phases, from checking the data to flagging findings on a new X-
+ray; the test set is touched only once, in phase 5.
+
+
+
+
+                                                                                        Page 3 of 6
+methodology as implemented in the notebook · 6 phases
+
+
+Data cleaning
+ChestMNIST arrives already cleaned and resized by MedMNIST, so cleaning here means
+checking rather than fixing: image shapes, pixel values between 0 and 255, and labels that
+are only 0 or 1. Nothing was missing, so no images were removed or filled in; labels were
+converted to decimals for the loss function.
+
+Working from the raw NIH files would need real cleaning: resizing 1024×1024 images,
+turning text labels such as "Cardiomegaly|Effusion" into 14 yes/no columns, and grouping
+each patient's images before splitting.
+
+
+
+
+                                                                                       Page 4 of 6
+Prediction on a new X-ray
+The diagnose() function turns one image into a list of findings in six steps.
+
+  1. Load the saved file and rebuild ResNet-18 with its trained weights.
+  2. Convert the image to grayscale and resize it to 64×64 pixels.
+  3. Scale pixels to 0–1, normalize with the saved training mean and standard deviation,
+     and copy to 3 channels.
+  4. Run the model; a sigmoid turns its 14 outputs into probabilities between 0 and 1.
+  5. Compare each probability with that finding's tuned cut-off; above the cut-off means
+     flagged.
+  6. Return a table of the 14 findings, most likely first.
+
+
+Results
+On a CPU test run the model reached a mean AUC of 0.714, well above the 0.5 of guessing,
+and the whole notebook finished in 6.1 minutes.
+
+
+
+
+final notebook run on CPU, 2026-11-10 · benchmark line: MedMNIST v2 paper, ResNet-18 (28 px), full data
+
+    Best: edema (0.860), cardiomegaly (0.828) and effusion (0.817) — large, visible
+    findings.
+
+
+
+                                                                                                          Page 5 of 6
+    Hardest: nodule (0.597) and hernia (0.599) — small lesions and a very rare finding.
+    Run size: without a GPU the notebook uses 8,000 training images; on a Colab GPU it
+    uses all 78,468, which should score higher. That full GPU run has not been measured
+    yet.
+    Heatmaps: Grad-CAM placed the cardiomegaly heatmap on the heart, a sign the
+    model looks at the right place.
+
+
+Limits
+Treat the scores as a learning exercise, for four reasons.
+
+    Small images: 64×64 pixels hide small nodules and masses.
+    Noisy labels: the labels were extracted from radiology reports by software, not
+    checked by doctors image by image.
+    Possible patient overlap: it is not confirmed that train and test contain different
+    patients, which could inflate scores.
+    One hospital: all images come from the NIH Clinical Center, so results may not carry
+    over elsewhere.
+
+
+Sources
+    MedMNIST v2 paper — Yang et al., Scientific Data, 2023
+    NIH Chest X-ray dataset card — source of the images and labels
+    MedMNIST v2 dataset card — CC BY 4.0 licence
+
+
+
+
+                                                                                          Page 6 of 6
+

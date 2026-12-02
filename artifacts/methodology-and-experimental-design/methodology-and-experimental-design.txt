@@ -1,0 +1,1069 @@
+Methodology and Experimental Design
+ Nov 13, 2026 · ​Octolock
+
+This study tests whether semi-supervised learning with a small pool of unlabeled chest X-
+rays from a Bangladeshi hospital reduces the accuracy drop that models trained on public
+data show on local patients, and how many local images and labels that takes. The rest of
+this document turns that question into fixed data partitions, ten experiments, one
+statistical plan and a reproducibility checklist, so that every number in the thesis can be
+defended.
+
+How to read each decision. Every major choice below answers five questions, as your
+supervisor brief asks:
+
+
+ Question                      What it means in practice
+
+ What are we doing?            The step in one sentence
+
+ Why?                          The problem it prevents or the question it answers
+
+ How?                          The concrete implementation (settings, code, data)
+
+ How will we evaluate it?      The metric or check that tells us it worked
+
+ What evidence supports it?    A published finding (cited) or, marked as
+                               Suggestion, my own reasoning that you should
+                               test
+
+
+Two rules hold throughout: the test sets are frozen before any training, and no novelty is
+claimed from a higher accuracy alone.
+
+
+1. Research framing
+Problem statement. Deep learning models for pneumonia on chest X-rays are trained and
+tested almost entirely on public datasets from China and the USA, usually with random
+splits. When such a model meets X-rays from a new hospital, its accuracy often drops
+(Wang et al. report TB AUC falling from 0.878 internally to 0.806 on an external set).
+Hospitals in Bangladesh rarely have many labeled X-rays, but they do have unlabeled ones.
+Whether those unlabeled local images can close the gap, and how many are needed, has
+not been measured in the Q1/Q2 literature we reviewed.
+
+
+
+
+                                                                                        Page 1 of 23
+Main research question. Can semi-supervised learning with a small pool of unlabeled
+chest X-rays from a Bangladeshi hospital reduce the accuracy drop of public-data models
+on local patients, and how many local images and labels does that take?
+
+Hypotheses. Each is written so that the experiment can prove it wrong. H0 is the "no
+effect" version we try to reject.
+
+
+ ID    Hypothesis (what we expect)             Null hypothesis (H0)                 Tested
+                                                                                    in
+
+ H1    A model trained on public data          Local AUROC is not lower than        E1
+       scores lower on local X-rays than on    public AUROC
+       its public test split
+
+ H2    FixMatch with the local unlabeled       No difference in local AUROC         E2
+       pool reaches a higher local AUROC       (DeLong p ≥ 0.05)
+       than FixMatch with public data only
+
+ H3    Local AUROC rises as the local pool     AUROC is flat across pool sizes      E3
+       grows from 0 to 450 images, with
+       diminishing returns
+
+ H4    100 local labels chosen by model        No difference between the two        E4
+       uncertainty help more than 100
+       chosen at random
+
+ H5    Semi-supervised models are over-        ECE does not change after scaling    E5
+       confident on local data, and
+       temperature scaling reduces
+       calibration error
+
+
+Objectives.
+
+ 1. Build a leakage-free, patient-level data pipeline with frozen internal and external test
+    sets.
+ 2. Reproduce the baseline rows of the master paper (DT-SC) to prove the pipeline is
+    correct.
+ 3. Measure the public-to-local performance drop (H1).
+ 4. Measure the effect of local unlabeled images and of local labels (H2–H4).
+ 5. Measure and correct calibration (H5), and test robustness to image quality.
+ 6. Release reproducible code, a model registry and a working web demo.
+
+
+
+
+                                                                                         Page 2 of 23
+Scope. Stage A: binary normal vs pneumonia (the thesis core). Stages B and C (TB,
+nodule/mass) only if Stage A finishes by month 4.
+
+
+2. Study design at a glance
+Each row is a data partition; each column is an experiment. The rule behind the table: a
+partition used for training or tuning in an experiment is never a test set in that same
+experiment, and the local 150 test images are never trained on in any experiment. A
+diagram version is in the Quick Start.
+
+L = labeled training · U = unlabeled training · V = validation (tuning, early stopping,
+threshold, temperature) · T = test · — = not used
+
+
+ Partition            E0    E1   E2      E3      E4        E5   E6    E7     E8     E9
+
+ RSNA labeled (1–     —     L    L       L       L         —    L     L      L      —
+ 20% of train)
+
+ RSNA unlabeled       —     U    U       U       U         —    U     U      U      —
+ (rest of train)
+
+ RSNA validation      —     V    V       V       V         V    V     V      V      —
+
+ Local pool (~450)    —     —    U       U (0–   L (100)   —    U     U      —      —
+                                         450)    +U
+
+ Kermany (official    LUV   T    —       —       —         —    —     —      —      —
+ split)               T
+
+ RSNA internal test   —     T    —       —       —         T    —     T      T      —
+
+ Local test (150,     —     T    T       T       T         T    T     T      T      T
+ frozen)                                                                            (degraded)
+
+ Epic Chittagong      —     T    —       —       —         T    —     —      —      —
+ test (2,713)
+
+ VinDr-CXR (if        —     T    —       —       —         T    —     —      —      —
+ access)
+
+
+E5 and E9 train nothing: they re-use the E2 models. Reporting extra test sets in other
+experiments is fine, as long as nothing is tuned on them.
+
+
+
+
+                                                                                          Page 3 of 23
+3. Dataset strategy
+Train on the RSNA binary subset (adults), use Kermany only to reproduce the master
+paper, and test on three sets the model never sees during training: your 150 radiologist-
+labeled local images, the Epic Chittagong test folder, and, if access is granted, VinDr-CXR.
+All datasets are chest X-ray and have 20,000 images or fewer.
+
+Suitability check (the datasets your brief names, plus ours):
+
+
+Dataset         Pneumonia           Age group      Population   Images    Verdict for        Role
+                label?                                                    Stage A
+
+RSNA binary     Yes: lung           Adults         USA          14,863    Suitable           Main training,
+subset          opacity vs                                                                   validation,
+                normal                                                                       internal test
+                (radiologists)
+
+Kermany         Yes: bacterial /    Children 1–5   China        5,856     Suitable for       E0 replication;
+                viral vs normal     y                                     replication only   cross-dataset
+                                                                                             test
+
+Epic            Yes: pneumonia      Not            Bangladesh 3,355       Suitable after a   External test
+Chittagong      vs normal           documented                            quality check      (2,713);
+                                                                                             optional
+                                                                                             unlabeled
+                                                                                             (642)
+
+Your hospital   After radiologist   To be          Bangladesh ~600        Core of the        150 test + ~450
+                labeling            confirmed                             study              unlabeled
+
+VinDr-CXR       Yes:                Adults         Vietnam      18,000    Suitable if        Second
+                "Pneumonia"                                               PhysioNet          external test
+                global label                                              access arrives
+
+Shenzhen,       No: TB vs normal    Mixed /        China / USA 662 /      Not for Stage A    External TB
+Montgomery      only                adults                     138                           tests in Stage
+                                                                                             B
+
+NIH ChestX-     Text-mined,         Mixed          USA          112,120   Not suitable       Not used
+ray14           noisy                                                     (over 20,000;
+                                                                          noisy labels;
+                                                                          RSNA is drawn
+                                                                          from it)
+
+
+Label harmonization. Every dataset is mapped to one binary label before training: 0 =
+normal, 1 = pneumonia. Kermany: bacterial + viral → 1. RSNA: lung opacity → 1, normal → 0,
+the 11,821 "other abnormal" images are excluded. Note for your limitations chapter: RSNA's
+
+
+
+
+                                                                                                        Page 4 of 23
+"lung opacity" is a radiological finding that suggests pneumonia, not a confirmed
+diagnosis.
+
+Key data decisions
+
+
+Decision    What              Why                How                           How we check       Evidence
+                                                                               it
+
+D1. Main    RSNA binary       Kermany is         Train on RSNA; use            Report results     Suggestion,
+training    subset, not       pediatric; a       Kermany only for E0           per test set       based on the
+set         Kermany           local adult test                                 separately         age difference
+                              would mix age                                                       above
+                              shift with site
+                              shift
+
+D2.         No patient        Images of the      StratifiedGroupKFold          Script asserts     Kermany has
+Patient-    appears in        same patient       on patient ID; RSNA has       zero shared        patients in
+level       two partitions    in train and       one image per patient         patient IDs        both official
+splits                        test inflate                                                        folders (see
+                              scores                                                              master plan,
+                                                                                                  Section 2)
+
+D3.         Local 150, Epic   Tuning on a        Save split files with a       Hash checked       Standard
+Frozen      Chittagong        test set makes     hash; never load test files   at every run       practice in the
+test sets   2,713, RSNA       its score          in tuning code                                   CLAIM
+            internal test     optimistic                                                          checklist
+            fixed before                                                                          (Tejani et al.,
+            training                                                                              Radiology: AI,
+                                                                                                  2024)
+
+D4.         1% ⊂ 5% ⊂         Differences        Draw 20% once per seed,       Check subset       Suggestion
+Nested      10% ⊂ 20% of      between            then take stratified          membership in
+label       RSNA training     budgets            subsets of it                 code
+budgets     labels            should come
+                              from the
+                              amount of
+                              labels, not
+                              from a
+                              different
+                              sample
+
+D5. No      Never take        The model          Every training class          Source-            RSNA dataset
+single-     one class         would learn        comes from the same           prediction test:   atlas flags this
+source      from one          the hospital,      source                        a model should     exact
+classes     dataset and       not the                                          not guess the      confound
+            the other         disease                                          dataset            (master plan,
+            class from                                                                            Section 2)
+            another
+
+
+
+
+                                                                                                             Page 5 of 23
+Leakage checklist (run before every experiment): patient overlap = 0; perceptual-hash
+duplicates across all partitions = 0; normalization statistics from training data only;
+thresholds, temperature and hyperparameters chosen on validation only; test files never
+opened by tuning code.
+
+
+4. Exploratory data analysis plan
+Exploratory data analysis (EDA) means looking at the data before training, to find
+problems a model would silently exploit. Do it in one notebook, 00_eda.ipynb , and keep
+every figure: they become Chapter 3 of the thesis.
+
+Why this matters. Zech et al. (PLOS Medicine, 2018) showed that a pneumonia model
+learned to recognize which hospital an X-ray came from and used that as a clue, which
+inflated internal scores and failed on other hospitals. EDA is how you catch such shortcuts
+before they reach your results.
+
+
+ Check                 Protects against      How                   Output
+
+ Class counts per      Misleading            pandas crosstab       Table T1
+ dataset and split     accuracy on
+                       imbalanced data
+
+ Patients per image;   Patient leakage       Group by patient ID   Count of patients with
+ images per patient                                                more than one image
+
+ Age group and         Shortcuts: sick       DICOM tags (RSNA);    Bar charts by class
+ view (PA vs AP)       patients are often    hospital records
+ where available       imaged AP at the      (local)
+                       bedside
+
+ Image size, bit       Silent resizing or    Read headers          Summary table
+ depth, file type      contrast errors
+
+ Pixel intensity       Domain shift          Mean histogram per    One overlay plot
+ histograms per        between sources       source
+ dataset
+
+ Duplicates and        Same image in train   Perceptual hash,       duplicates.csv
+ near-duplicates       and test              Hamming distance ≤
+                                             5
+
+
+
+
+                                                                                         Page 6 of 23
+ Check                 Protects against       How                        Output
+
+ Text markers,         Model reading          View 100 random            Short qualitative note
+ borders, tubes and    letters or hardware    images per class;
+ devices               instead of lungs       note frequency
+
+ Feature               How far apart the      ImageNet features +        One scatter plot: a
+ embeddings            sources are            UMAP plot                  visual of the domain
+ coloured by                                  (Suggestion)               gap
+ dataset
+
+ Local set metadata    Unknown                Age, sex, machine,         Table of local cohort
+                       population of your     view from hospital         characteristics
+                       own images             records
+
+
+Decision gate after EDA: if the local images turn out to be mostly pediatric, or almost all
+AP, revisit D1 with your supervisor before training.
+
+
+5. Preprocessing and training protocol
+Every model and method runs under one fixed protocol, so that a difference in results can
+only come from the thing being tested. Espis et al. (IEEE EMBC, 2025) showed that
+differences in training workflow alone can explain reported gaps between supervised and
+semi-supervised learning, which is the reason for this rule.
+
+
+ Setting                  Value                                   Why
+
+ Input                    Grayscale copied to 3 channels,         Matches pretrained
+                          224 × 224, ImageNet mean and            backbones
+                          std
+
+ CLAHE, lung crop         Off by default; tested in E7            Treated as hypotheses, not
+                                                                  assumed to help
+
+ Weak augmentation        Random resized crop 0.85–1.0,           Small, realistic variation
+                          rotation ±10°, brightness/contrast
+                          ±10%
+
+ Strong augmentation      RandAugment (2 ops, magnitude           The "strong view" FixMatch
+ (FixMatch)               9) + random erasing                     needs
+
+
+
+
+                                                                                               Page 7 of 23
+ Setting                  Value                                    Why
+
+ Never used               Vertical flip; horizontal flip only as   Moves the heart to the wrong
+                          an ablation                              side
+
+ Primary backbone         DenseNet-121, ImageNet weights           Standard chest X-ray
+                                                                   backbone; small (about 7M
+                                                                   parameters)
+
+ Optimizer                AdamW, learning rate 1e-4, weight        Stable default for fine-tuning
+                          decay 1e-4, cosine schedule
+
+ Batch                    16 labeled + 48 unlabeled                Same ratio as the master
+                                                                   paper
+
+ FixMatch                 τ = 0.95, λ = 1 with ramp-up over        Defaults from the FixMatch
+                          the first 10% of steps, EMA              paper (Sohn et al., NeurIPS
+                          teacher 0.999                            2020)
+
+ Loss                     Cross-entropy with class weights         Handles class imbalance
+
+ Stopping                 Best validation AUROC; patience          Avoids overfitting; never uses
+                          8 epochs                                 test data
+
+ Budget                   Same number of epochs over the           Fair comparison
+                          labeled data for every method;
+                          GPU-hours reported
+
+
+Tuning rule. Each method gets the same tuning budget: 20 Optuna trials on the validation
+split, seed 0 only, searching learning rate, weight decay and (for SSL) τ and λ. The best
+settings are then frozen for all seeds and all test sets. Report the search space in the
+thesis.
+
+Seeds. A seed controls the label subset, weight initialization and data order. Use 3 seeds
+for every experiment and 5 seeds for the main comparison (E2). Report mean ± standard
+deviation.
+
+What we report about compute. GPU type, GPU-hours per run, and inference time per
+image on a laptop CPU.
+
+
+6. Experiments
+Ten experiments, about 80 training runs in total. E2 is the main experiment; E0–E3 are the
+minimum for the defense. If time runs short, cut E8 to three backbones first.
+
+
+                                                                                              Page 8 of 23
+ ID     Question                         New training runs            Hypothesis   Priority
+
+ E0     Does our pipeline reproduce      2 methods × 3 seeds = 6      Pipeline     Must
+        the master paper?                                             check
+
+ E1     How large is the public-to-      2 label budgets × 3 seeds    H1           Must
+        local drop?                      =6
+
+ E2     Do local unlabeled images        2 conditions × 5 seeds =     H2           Must
+        help? (main)                     10
+
+ E3     How many local images are        2 new pool sizes × 3         H3           Must
+        needed?                          seeds = 6
+
+ E4     Are uncertainty-chosen           2 strategies × 3 seeds = 6   H4           Should
+        labels worth more than
+        random ones?
+
+ E5     Are models calibrated on         None (post-hoc)              H5           Must
+        local data?
+
+ E6     How sensitive is FixMatch to     4 thresholds × 3 seeds =     Gap G6       Should
+        its threshold?                   12
+
+ E7     Do CLAHE, lung crop or flips     3 variants × 3 seeds = 9     Gap G10      Should
+        help?
+
+ E8     Which backbone works best        4 backbones × 2 methods      RQ7          Could
+        with few labels?                 × 3 seeds = 24
+
+ E9     Are models robust to poor        None (test-time              Brief,       Should
+        image quality?                   degradations)                robustness
+
+
+
+E0. Replicate the master paper
+
+
+ What        Supervised DenseNet-121 and FixMatch on
+             Kermany 3-class with 20% labels (notebook v1)
+
+ Why         If we cannot reproduce published baselines, every
+             later number is suspect
+
+ How         Kermany official split, 3 seeds, protocol of Section
+             5
+
+
+
+                                                                                      Page 9 of 23
+ Evaluate   Supervised within about 2 accuracy points of
+            87.66%; FixMatch above our own supervised run
+
+ Evidence   DT-SC, Table II (Zhang et al., IEEE TETCI, 2025)
+
+
+
+E1. Measure the public-to-local gap
+
+
+ What       Train on RSNA (10% and 100% labels); test the
+            same models on RSNA test, Kermany test, Epic
+            Chittagong, local 150 and VinDr-CXR
+
+ Why        The size of the drop is the problem the thesis
+            solves; it must be measured first
+
+ How        Supervised and FixMatch (public unlabeled only);
+            no tuning on any external set
+
+ Evaluate   AUROC with 95% CI per test set; drop = internal
+            minus external AUROC
+
+ Evidence   Wang et al. (JIIM, 2024): TB AUC 0.878 internal vs
+            0.806 external; Zech et al. (PLOS Med, 2018):
+            pneumonia models fail across hospitals
+
+
+
+E2. Effect of the local unlabeled pool (main experiment)
+
+
+ What       FixMatch, RSNA 10% labels; unlabeled data =
+            RSNA only vs RSNA + ~450 local images
+
+ Why        Directly answers the main research question (H2)
+
+ How        Identical settings and seeds; the only change is the
+            unlabeled pool; 5 seeds
+
+ Evaluate   Primary endpoint: local test AUROC; paired
+            DeLong test per seed; mean difference with 95%
+            CI across seeds
+
+
+
+
+                                                                   Page 10 of 23
+ Evidence   Kim et al. (JACMP, 2026): unlabeled target-site
+            data improved TB detection at 6 sites. Whether
+            this holds for FixMatch and a 450-image pool is the
+            open question
+
+
+
+E3. Dose–response: how many local images?
+
+
+ What       Local pool of 0, 150, 300, 450 images (nested: 150 ⊂
+            300 ⊂ 450)
+
+ Why        A hospital needs to know how many images to
+            collect; also checks that E2 is not a fluke
+
+ How        Same as E2; 0 and 450 reuse E2 runs
+
+ Evaluate   Local AUROC vs pool size with CIs; Spearman
+            correlation across all runs
+
+ Evidence   Suggestion; no reviewed Q1/Q2 paper measures
+            this (gap G3)
+
+
+
+E4. Label budget: uncertainty vs random
+
+
+ What       A radiologist labels 100 images from the 450-image
+            pool, chosen two ways: highest model uncertainty
+            (entropy) vs random
+
+ Why        Tells a hospital whether to spend radiologist time
+            on labels, and which images to label
+
+ How        Uncertainty from the best E2 model; fine-tune with
+            each 100-image set; the 150 test images are never
+            candidates
+
+ Evaluate   Local AUROC of the two strategies, paired by seed;
+            compare with E2 (no local labels)
+
+
+
+
+                                                                   Page 11 of 23
+ Evidence   Suggestion; active learning is established in
+            general machine learning, but not tested in this
+            setting in our review
+
+
+
+E5. Calibration
+
+
+ What       Expected calibration error (ECE) and Brier score
+            before and after temperature scaling
+
+ Why        A screening tool must give probabilities that mean
+            what they say (H5, gap G5)
+
+ How        Fit the temperature on RSNA validation only; apply
+            unchanged to all test sets
+
+ Evaluate   ECE (15 bins), Brier score, reliability diagrams per
+            test set
+
+ Evidence   Guo et al. (ICML, 2017): modern neural networks
+            are often over-confident; temperature scaling
+            corrects much of it
+
+
+
+E6. FixMatch threshold sensitivity
+
+
+ What       τ = 0.80, 0.85, 0.90, 0.95, 0.98
+
+ Why        τ decides how many pseudo-labels are trusted; no
+            Q1/Q2 paper in our review studies it on X-rays (gap
+            G6)
+
+ How        Same as E2 with local pool; only τ changes
+
+ Evaluate   Validation and local AUROC; per-epoch mask ratio
+            and pseudo-label accuracy
+
+ Evidence   Sohn et al. (NeurIPS, 2020) introduced the fixed
+            threshold; its best value for X-rays is untested here
+
+
+
+
+                                                                    Page 12 of 23
+E7. Preprocessing ablations
+
+
+ What       Remove or add one step at a time: CLAHE, lung-
+            field crop, horizontal flip
+
+ Why        These are often used by default without evidence
+            (gap G10)
+
+ How        FixMatch, E2 setting, one change per variant
+
+ Evaluate   Internal and local AUROC vs the default protocol
+
+ Evidence   Suggestion
+
+
+
+E8. Backbone comparison
+
+
+ What       DenseNet-121 vs EfficientNetV2-S, ConvNeXt-Tiny,
+            Swin-T and MobileNetV3, supervised and FixMatch
+            at 10% labels; plus X-ray-pretrained DenseNet-121
+            (TorchXRayVision)
+
+ Why        Answers whether CNNs or transformers, and
+            ImageNet or X-ray pretraining, work better with
+            few labels
+
+ How        Same protocol; report parameters, GFLOPs and
+            CPU time per image
+
+ Evaluate   Internal and local AUROC with CIs; accuracy vs
+            speed plot
+
+ Evidence   Suggestion; Espis et al. (Sci Rep, 2025) show
+            results depend on data size, so the answer is not
+            assumed
+
+
+
+
+                                                                Page 13 of 23
+E9. Robustness to image quality
+
+
+ What         Apply controlled degradations to the local test set:
+              Gaussian noise, blur, lower contrast, JPEG
+              compression, downsampling, each at 3 levels
+
+ Why          Local X-rays are often scanned, photographed or
+              compressed; your brief lists robustness as a
+              direction
+
+ How          No retraining; same models as E2; degradations
+              applied only at test time
+
+ Evaluate     AUROC vs severity curve per degradation;
+              compare supervised vs FixMatch
+
+ Evidence     Hendrycks & Dietterich (ICLR, 2019) established
+              this corruption-benchmark method for image
+              classifiers
+
+
+
+
+7. Evaluation and statistics
+Primary endpoint: AUROC on the 150-image local test set, fixed before any experiment.
+Everything else is secondary. Choosing one primary endpoint in advance stops us from
+picking whichever metric happens to look best.
+
+
+ Metric                     Why we report it                    Threshold
+
+ AUROC (primary)            Discrimination without choosing     None
+                            a threshold
+
+ PR-AUC                     More informative when               None
+                            pneumonia is the minority class
+
+ Sensitivity, specificity   Missed pneumonia vs false           Fixed on validation: sensitivity
+                            alarms, the two clinical errors     ≥ 0.90 (Suggestion for a
+                                                                screening tool)
+
+ F1, balanced accuracy,     Single-number summaries             Same fixed threshold
+ MCC                        robust to imbalance
+
+
+
+
+                                                                                            Page 14 of 23
+ Metric                        Why we report it                 Threshold
+
+ ECE, Brier score              Are the probabilities            None
+                               trustworthy?
+
+ Pseudo-label                  Is semi-supervised learning      τ
+ accuracy, mask ratio          working as intended?
+
+
+Statistical plan
+
+ 1. Repeat runs. 3 seeds per setting (5 for E2). Report mean ± SD across seeds.
+ 2. Confidence intervals. 95% CI per model by bootstrap over test images (2,000
+    resamples), resampling patients, not images, wherever a patient has several images.
+ 3. Comparing two models on the same test set. DeLong test for AUROC (paired,
+    because both models see the same images); McNemar test for errors at the fixed
+    threshold.
+ 4. Across seeds. Paired difference per seed, then mean difference with a 95% CI and a
+    Wilcoxon signed-rank test.
+ 5. Many comparisons. Holm correction within each experiment, so that running many
+    tests does not create false "significant" results.
+ 6. Effect sizes, not only p-values. Always state the AUROC difference and its CI; a p-
+    value alone does not say how big the gain is.
+
+How precise can a 150-image test set be? The table shows the 95% CI half-width for an
+AUROC of 0.85 (Hanley and McNeil formula; my calculation). With 150 images and 50
+pneumonia cases, a single model's AUROC is only known to about ±0.07.
+
+
+ Test images       Pneumonia cases       95% CI half-width at AUROC 0.85
+
+ 150               30 (20%)              ±0.090
+
+ 150               50 (33%)              ±0.072
+
+ 150               75 (50%)              ±0.062
+
+ 250               82 (33%)              ±0.056
+
+ 400               132 (33%)             ±0.044
+
+
+The same applies to sensitivity: with 50 pneumonia cases, a sensitivity of 0.85 has a CI of
+about ±0.10.
+
+
+
+                                                                                      Page 15 of 23
+What this means for you. Paired tests (DeLong, McNemar) can detect smaller differences
+than overlapping CIs suggest, because both models are judged on the same images. Even
+so, aim for at least 50 pneumonia cases in the local test set. If the hospital's 600 images
+contain fewer, either label more images for the test set or treat the Epic Chittagong test
+folder (2,713 images) as the main Bangladeshi test and the local 150 as a secondary one.
+Decide this before training, not after seeing results.
+
+
+8. Explainability and error analysis
+Heatmaps are evidence only if they are checked. Adebayo et al. (NeurIPS, 2018) showed
+that some saliency methods produce similar-looking maps even for a model with random
+weights, so a nice-looking Grad-CAM proves nothing by itself. The protocol below checks
+the maps three ways, then studies the errors.
+
+
+ Step            What                      How                        Evaluate
+
+ 1. Sanity       Do the maps depend on     Randomize the last         Maps must change
+ check           what the model            block's weights and        clearly; similarity
+                 learned?                  compare Grad-CAM           score reported
+                                           maps (Adebayo et al.,
+                                           2018)
+
+ 2.              Do the maps point at      Pointing game on RSNA      Hit rate with 95% CI
+ Localization    the pneumonia?            test images with
+                                           opacity boxes: a hit if
+                                           the map's maximum lies
+                                           inside a box
+
+ 3. Expert       Would a radiologist       Radiologist rates 50       Share rated plausible,
+ rating          agree?                    correct and 50 wrong       per group
+                                           local predictions as
+                                           plausible / partly /
+                                           implausible, without
+                                           seeing the model's
+                                           confidence
+
+
+
+
+                                                                                       Page 16 of 23
+ Step           What                         How                        Evaluate
+
+ 4. Shortcut    Is the model using           Mask the lung fields and   AUROC with lungs
+ test           things outside the           re-test; also mask         masked should drop
+                lungs?                       everything except the      to near 0.5
+                                             lungs (Suggestion,
+                                             inspired by Zech et al.,
+                                             2018)
+
+ 5. Error       Where does it fail?          Sort false negatives and   Counts per category;
+ gallery                                     false positives by view    20 example images
+                                             (PA/AP), age group,
+                                             devices, image quality
+
+ 6.             Is performance equal         AUROC by sex and age       AUROC with CI per
+ Subgroups      across groups?               group where the local      subgroup
+                                             records have them
+
+
+In the thesis, show Grad-CAM next to the original image and the radiologist's rating, never
+alone.
+
+
+9. Reproducibility
+The test of reproducibility: someone with your GitHub repository and the public datasets
+can regenerate every table in the thesis with one command per experiment. Each item
+below exists to make that true.
+
+
+ Part             What            How                                          Check
+
+ Code             One GitHub      Commit before each experiment; tag the       Commit hash
+                  repository,     commit used for final results                stored in each
+                  every run                                                    run's log
+                  tied to a
+                  commit
+
+ Environment      Exact library       requirements.txt with pinned             Fresh install
+                  versions        versions; note the Kaggle image date         reproduces
+                                                                               E0
+
+
+
+
+                                                                                         Page 17 of 23
+ Part            What                How                                           Check
+
+ Data            Exactly             manifest.csv (path, source, patient,          Hash printed
+                 which               label, split) + SHA-256 of every split file   at the start of
+                 images,                                                           every run
+                 labels and
+                 splits
+
+ Configuration   Every setting       One YAML file per experiment (e.g.            Config saved
+                 in a file, not in   configs/e2_local_pool.yaml )                  with each run
+                 code
+
+ Randomness      Same seed           Seed Python, NumPy, PyTorch;                  Re-run one
+                 gives the           torch.backends.cudnn.deterministic            seed; AUROC
+                 same result         = True for final runs                         matches to 3
+                                                                                   decimals
+
+ Experiment      Every run's         MLflow (local file store) or TensorBoard,     Tracker run
+ tracking        settings,           as your brief lists                           count
+                 curves and                                                        matches the
+                 metrics                                                           experiment
+                                                                                   table
+
+ Models          Weights and         model_registry.json + weights                 App loads
+                 metadata for        (already exported by notebook v1)             each model
+                 every                                                             and matches
+                 reported                                                          notebook
+                 model                                                             predictions
+
+ Results         Tables made         make_tables.py reads the tracker and          Tables
+                 by code,            writes thesis tables                          regenerate
+                 never typed                                                       identically
+
+ Reporting       What                CLAIM 2024 checklist (Tejani et al.,          Both
+                 journals            Radiology: AI, 2024) and TRIPOD+AI            checklists
+                 expect to see       (Collins et al., BMJ, 2024)                   filled in the
+                                                                                   appendix
+
+
+Repository layout (Suggestion):
+
+
+
+
+                                                                                              Page 18 of 23
+ pneumossl/
+ ├── configs/                # one YAML per experiment (E0–E9)
+ ├── data/manifests/         # manifest.csv, split files, hashes (no images)
+ ├── notebooks/              # 00_eda, 01_e0_replication, ...
+ ├── src/                    # data.py, models.py, train_sup.py,
+ train_fixmatch.py, evaluate.py, stats.py
+ ├── scripts/            # make_tables.py, make_figures.py
+ ├── results/                # exported tables and figures only
+ ├── app/                    # FastAPI backend + frontend
+ ├── requirements.txt
+ └── README.md               # how to reproduce each table
+
+
+Run naming: <experiment>_<method>_<backbone>_<labels>_<pool>_s<seed> , for
+example E2_fixmatch_densenet121_lab10_local450_s3 .
+
+    Repository created; notebook v1 and main.py committed
+    requirements.txt pinned and tested on Kaggle
+    Manifest and split hashes committed before the first experiment
+    One YAML config per experiment
+    MLflow or TensorBoard logging working in notebook v1
+    make_tables.py regenerates T1–T8
+    CLAIM and TRIPOD+AI checklists drafted
+
+
+10. Threats to validity
+A "threat to validity" is a reason your conclusion could be wrong even if your code is
+correct. Reviewers look for this section; naming threats yourself, with what you did about
+them, is far stronger than having a reviewer find them. There are four standard types.
+
+
+ Type         Threat (what could go    How we reduce it            What remains (write
+              wrong)                                               this in Limitations)
+
+ Internal     Patient leakage: the     Patient-level splits;       Kermany patient IDs
+              same patient in train    patient-overlap check;      come from file names,
+              and test inflates        pHash duplicate check       so a few duplicates
+              scores                   across all sources          may survive
+
+
+
+
+                                                                                     Page 19 of 23
+Type       Threat (what could go    How we reduce it               What remains (write
+           wrong)                                                  this in Limitations)
+
+Internal   Shortcut learning: the   "Which source is this?"        Shortcuts cannot be
+           model learns hospital,   test in EDA; Grad-CAM          ruled out completely
+           scanner or text          pointing game; cropping
+           markers instead of       or masking text markers
+           disease (Zech et al.,
+           2018, PLoS Medicine)
+
+Internal   Tuning on the test set   Hyperparameters chosen         —
+                                    on validation only (seed 0);
+                                    test sets opened once, at
+                                    the end
+
+Internal   Unlabeled pool           A radiologist screens a        Pool composition is
+           contains other           random 50-image sample         only estimated from a
+           diseases (TB, masses)    of the pool and we report      sample
+           the labeled set never    its composition; if many
+           shows                    images show other
+                                    diseases, add a filtered-
+                                    pool variant to E3
+                                    (Suggestion). Established
+                                    finding: class mismatch
+                                    between labeled and
+                                    unlabeled data can hurt
+                                    semi-supervised learning
+                                    (Oliver et al., 2018,
+                                    NeurIPS)
+
+External   Results may not          Two external tests: local      Only Bangladeshi
+           transfer to other        Bangladesh set and Epic        external data; one local
+           hospitals                Chittagong                     hospital
+
+External   Adult vs. pediatric      Report each source             Depends on the age
+           mismatch (Kermany is     separately; do not pool        mix of your 600
+           pediatric; RSNA is       across age groups in E2        images (open question
+           adult)                                                  Q2)
+
+
+
+
+                                                                                      Page 20 of 23
+ Type          Threat (what could go        How we reduce it             What remains (write
+               wrong)                                                    this in Limitations)
+
+ Construct     Labels do not mean the       Label harmonization table    Label noise remains;
+               same thing across            (Section 3); binary          report it
+               datasets ("lung              pneumonia vs. normal only
+               opacity" in RSNA vs.
+               "pneumonia" in
+               Kermany)
+
+ Construct     Grad-CAM can look            Sanity check (randomize      Heatmaps are
+               plausible without            weights; maps must           evidence of attention,
+               reflecting the model         change) before using any     not proof of reasoning
+               (Adebayo et al., 2018)       map
+
+ Statistical   Small local test set         ≥50 pneumonia cases;         A difference < 0.07
+               gives wide confidence        Hanley–McNeil precision      AUROC may not be
+               intervals                    table (Section 7); report    detectable
+                                            95% CIs
+
+ Statistical   Many comparisons             Holm correction; one pre-    —
+               produce chance "wins"        declared primary endpoint
+                                            (local AUROC)
+
+ Statistical   Seed-to-seed variance        3 seeds (5 for E2); mean ±   3–5 seeds give low
+               hides or fakes a gain        SD; Wilcoxon on paired       statistical power for
+                                            seeds                        small effects
+
+
+How to use this table: keep it open while you write the thesis. Every row with text in the
+last column becomes one sentence in your Limitations section.
+
+
+11. Decision log and open questions
+A decision log records what was decided, why, and whether it is final. When your
+examiner asks "why did you do X?", the answer is already written here. Update it every
+time something changes; never delete a row, mark it Replaced instead.
+
+
+ ID     Decision                        Section     Basis                      Status
+
+ D1     Train on RSNA binary            3           Suggestion (age shift)     Proposed —
+        subset; Kermany only for                                               needs your OK
+        E0
+
+
+
+                                                                                            Page 21 of 23
+ ID    Decision                        Section   Basis                       Status
+
+ D2    Patient-level splits            3         Established practice        Agreed
+       everywhere
+
+ D3    Test sets frozen and            3         CLAIM 2024                  Agreed
+       hashed before training
+
+ D4    Nested label budgets 1% ⊂       3         Suggestion                  Proposed
+       5% ⊂ 10% ⊂ 20%
+
+ D5    No class drawn from a           3         Zech et al., 2018           Agreed
+       single source
+
+ D6    Stage A = binary normal vs      1         Six-month timeline          Proposed
+       pneumonia; TB and nodules
+       only if Stage A ends by
+       month 4
+
+ D7    Primary endpoint = AUROC        7         Pre-registration practice   Proposed —
+       on local 150-image test set                                           depends on Q1
+
+ D8    FixMatch as the main semi-      5         Master paper baseline;      Proposed
+       supervised method;                        Sohn et al., 2020
+       DenseNet-121 as the main
+       backbone
+
+ D9    Tuning: 20 Optuna trials,       5         Suggestion (equal           Proposed
+       validation only, seed 0, then             budget for every
+       frozen                                    method)
+
+ D10   3 seeds per setting, 5 for      5         Suggestion (compute vs      Proposed
+       E2                                        reliability)
+
+
+Open questions for you. These block final decisions; answer them before E1.
+
+
+ ID    Question                            Why it matters                      Blocks
+
+ Q1    How many of the 600 local           Fewer than ~50 pneumonia cases      D7, E2–E4
+       images show pneumonia, and          makes the local test too
+       what other diseases are in          imprecise (Section 7)
+       them?
+
+
+
+
+                                                                                        Page 22 of 23
+ID   Question                              Why it matters                      Blocks
+
+Q2   Are the local patients adults,        Decides whether RSNA (adults)       D1
+     children or mixed?                    is the right training set
+
+Q3   What format are the images            Preprocessing, EDA and              EDA, E9
+     (DICOM, JPEG, phone photos)           subgroup analysis
+     and what metadata exists (age,
+     sex, view, machine)?
+
+Q4   Is a radiologist available, and for   Labeling 150 test + 100 E4 images   E4, Section 8
+     how many hours?                       + 100 Grad-CAM ratings
+
+Q5   Do you have ethics approval           Needed before any publication       Publication
+     from the hospital and DIU to
+     use the images?
+
+Q6   Have you applied for VinDr-           Credentialing takes time            E1 (optional
+     CXR access on PhysioNet?                                                  test)
+
+Q7   What is your defense date, and        Sets the timeline and cut-off for   D6
+     which month is month 1?               Stage B
+
+Q8   Which GPU will you use (Kaggle        About 80 runs must fit in the       Section 6
+     free tier, Colab, a lab GPU)?         GPU quota
+
+
+
+
+                                                                                           Page 23 of 23
+

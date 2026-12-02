@@ -1,0 +1,930 @@
+Semi-supervised learning: thesis defense
+guide
+ Nov 15, 2026 · ​Octolock
+
+Short, easy version with Bangla translation (সহজ সংস্করণ, বাংলাসহ): ​Easy version + বাংলা
+
+
+
+1. The big picture
+Semi-supervised learning (SSL) trains one model on a small labeled set plus a large
+unlabeled set, so that the unlabeled images improve the decision boundary. For your
+thesis this is the core argument: NIH ChestX-ray14 gives labels, while VinDr-CXR (and
+later Bangladeshi hospital data) give many images whose labels you either lack or hide.
+
+Where SSL sits among learning settings
+
+
+ Setting             Training data                        Example in your project
+
+ Supervised          All images labeled                   DenseNet-121 on 100% of ChestX-
+                                                          ray14 (upper bound)
+
+ Unsupervised        No labels                            Clustering RAD-DINO
+                                                          embeddings
+
+ Self-supervised     No labels, a pretext task creates    RAD-DINO / MoCo pretraining
+                     targets
+
+ Semi-               Few labels + many unlabeled          20% labeled ChestX-ray14 + rest
+ supervised                                               unlabeled (SRC-MT setting)
+
+ Domain              Labeled source + unlabeled target    ChestX-ray14 → VinDr-CXR / local
+ adaptation          from another distribution            hospital
+
+
+Your final setting is a mix of the last two: cross-population SSL, where the unlabeled data
+come from a different hospital population than the labeled data.
+
+The four assumptions SSL relies on (be ready to name them in the defense)
+
+ 1. Smoothness: if two images are close in input or feature space, their labels should
+    match.
+ 2. Cluster: images form clusters, and images in one cluster tend to share a class.
+
+
+
+
+                                                                                            Page 1 of 22
+  3. Low-density separation: the decision boundary should pass through regions with few
+     data points, not through a dense cluster.
+  4. Manifold: high-dimensional images lie on a lower-dimensional manifold, and learning
+     that manifold from unlabeled data helps classification.
+
+If these assumptions fail, for example when unlabeled images come from a very different
+scanner or population, SSL can make the model worse. That is exactly the gap your FAPL
+gating targets.
+
+
+
+
+map of SSL method families · classical, deep, self-supervised
+
+Deep SSL (highlighted) is where your base paper and method sit; the bottom band shows
+how FAPL borrows one idea from each family.
+
+
+2. The one formula behind almost every SSL method
+Nearly every SSL method minimizes a supervised loss on labeled data plus a weighted
+unsupervised loss on unlabeled data. Methods differ only in how they define the
+unsupervised term.
+
+Notation
+
+    Labeled set: D_L = {(x_i, y_i)}, i = 1…N_L. Unlabeled set: D_U = {u_j}, j = 1…N_U, usually
+    N_U ≫ N_L.
+
+
+
+
+                                                                                         Page 2 of 22
+   Model f_θ outputs probabilities p_θ(y | x). For your multi-label task, p_θ is a vector of
+   C sigmoid outputs (C = 7 findings + No Finding).
+   Per batch: B labeled images and μB unlabeled images (μ = unlabeled-to-labeled ratio,
+   e.g. 7 in FixMatch).
+
+General objective
+
+ \mathcal{L}(\theta) = \underbrace{\frac{1}{B}\sum_{b=1}^{B}
+ \ell_{s}\big(y_b,\, p_\theta(y \mid x_b)\big)}_{\text{supervised loss}} \; +
+ \; \lambda(t)\, \underbrace{\frac{1}{\mu B}\sum_{b=1}^{\mu B}
+ \ell_{u}\big(u_b;\theta\big)}_{\text{unsupervised loss}}
+
+
+   ℓ_s is the normal loss. Multi-class: cross-entropy. Multi-label (your case): binary cross-
+   entropy summed over classes.
+
+ \ell_{BCE}(y, p) = -\sum_{c=1}^{C} \big[\, y_c \log p_c + (1 - y_c)\log(1 -
+ p_c) \,\big]
+
+
+   ℓ_u is where methods differ: a pseudo-label loss, a consistency loss, an entropy term,
+   or a mix.
+   λ(t) weights the unlabeled term. It usually ramps up from 0, because early predictions
+   are poor and would teach the model its own mistakes. The common sigmoid ramp-up
+   (used by temporal ensembling and Mean Teacher):
+
+ \lambda(t) = \lambda_{max} \cdot \exp\!\left(-5\left(1 - \frac{t}
+ {T}\right)^{2}\right), \quad t \le T
+
+
+Two building blocks you will see everywhere
+
+Entropy minimization pushes the model to make confident predictions on unlabeled data,
+which moves the boundary into low-density regions (assumption 3):
+
+ \mathcal{L}_{ent} = -\frac{1}{N_U}\sum_{u \in D_U}\sum_{c} p_\theta(c \mid
+ u)\log p_\theta(c \mid u)
+
+
+Consistency regularization asks for the same prediction under two random perturbations
+(augmentation, dropout, noise) of the same image (assumption 1):
+
+ \mathcal{L}_{cons} = \frac{1}{N_U}\sum_{u \in D_U} d\big(p_\theta(y \mid
+ \alpha_1(u)),\; p_\theta(y \mid \alpha_2(u))\big)
+
+
+
+
+                                                                                       Page 3 of 22
+Here d is a distance such as mean squared error (MSE) or KL divergence, and α_1, α_2 are
+random augmentations.
+
+
+3. Classical ML methods (useful on your cached RAD-DINO
+features, Track F)
+Classical SSL methods work on fixed feature vectors. Because Track F caches RAD-DINO
+embeddings, you can run all of these in minutes on a CPU with scikit-learn. They make
+strong, cheap baselines and good sanity checks for your kNN gate.
+
+
+3.1 Self-training (wrapper method)
+Train any classifier on labeled data, predict unlabeled data, add the most confident
+predictions as pseudo-labels, retrain, and repeat.
+
+ 1. Fit f on D_L.
+ 2. For each u in D_U, compute p = f(u). If max p ≥ τ, add (u, argmax p) to D_L.
+ 3. Refit and repeat until no new samples pass τ or a round limit is reached.
+    Use: sklearn.semi_supervised.SelfTrainingClassifier(base_estimator,
+    threshold=0.9) on top of logistic regression or an SVM. Wrap it in
+    OneVsRestClassifier for multi-label.
+    Risk: early mistakes get added as labels and reinforce themselves (confirmation bias).
+
+
+3.2 Co-training
+Two classifiers are trained on two different views of the data. Each labels confident
+unlabeled samples for the other, so their errors are less correlated. Views for chest X-rays
+could be RAD-DINO features vs. DenseNet features, or frontal vs. lateral images when
+both exist.
+
+
+3.3 Semi-supervised SVM (S3VM / Transductive SVM)
+An SVM that also pushes unlabeled points away from the margin, which puts the
+boundary in a low-density region:
+
+ \min_{w,b}\; \frac{1}{2}\lVert w\rVert^2 + C\sum_{i \in L}\max\big(0,\, 1 -
+ y_i f(x_i)\big) + C^{*}\sum_{j \in U}\max\big(0,\, 1 - \lvert
+ f(u_j)\rvert\big), \quad f(x) = w^\top x + b
+
+
+
+
+                                                                                        Page 4 of 22
+The last term is the “hat loss”: it is zero when an unlabeled point lies far from the boundary
+on either side. The problem is non-convex, so it is rarely used at scale today, but it explains
+the low-density idea clearly.
+
+
+3.4 Graph-based: label propagation and label spreading
+Build a graph where each image is a node and edges connect similar images. Labels then
+flow from labeled nodes to their neighbours.
+
+Edge weights (Gaussian kernel, or kNN graph):
+
+ W_{ij} = \exp\!\left(-\frac{\lVert x_i - x_j\rVert^2}{2\sigma^2}\right),
+ \qquad D_{ii} = \sum_j W_{ij}
+
+
+Label spreading iteration (Zhou et al., 2004), with Y the initial label matrix (zeros for
+unlabeled rows):
+
+ S = D^{-1/2} W D^{-1/2}, \qquad F^{(t+1)} = \alpha\, S F^{(t)} + (1-\alpha)\,
+ Y, \qquad 0 < \alpha < 1
+
+
+Label propagation (Zhu & Ghahramani, 2002) has a closed form that keeps labeled nodes
+fixed:
+
+ F_U = (D_{UU} - W_{UU})^{-1} W_{UL} \, Y_L
+
+
+    Use: sklearn.semi_supervised.LabelSpreading(kernel='knn', n_neighbors=10,
+    alpha=0.2) .
+    Link to your thesis: your FAPL kNN vote is a one-step version of this idea. A teacher
+    pseudo-label is trusted only if the image’s RAD-DINO neighbours agree.
+
+
+3.5 Generative models with EM
+Model p(x, y) (e.g. a Gaussian mixture with one component per class). Labeled data give
+the joint likelihood; unlabeled data contribute by marginalizing over the unknown label:
+
+ \log \mathcal{L}(\theta) = \sum_{i \in L}\log p_\theta(x_i, y_i) + \sum_{j
+ \in U}\log \sum_{c} p_\theta(u_j, c)
+
+
+Expectation-Maximization alternates: E-step computes soft labels p(c | u_j) for unlabeled
+data; M-step re-estimates the class parameters using labeled and soft-labeled data
+together. It works well only when the generative model fits the real data, which is rarely
+
+
+
+
+                                                                                            Page 5 of 22
+true for raw X-ray pixels.
+
+
+4. Deep learning methods
+Deep SSL methods fall into three families: pseudo-labeling (turn confident predictions
+into targets), consistency regularization (same prediction under perturbation), and
+hybrid methods that combine both. Your base paper SRC-MT is a consistency method
+(Mean Teacher family), and your FAPL is a hybrid that adds reliability gating to the
+pseudo-labels.
+
+
+4.1 Pseudo-labeling (Lee, 2013)
+The network’s own hard prediction on an unlabeled image becomes its training target:
+
+ \hat{y}_u = \arg\max_c\, p_\theta(c \mid u), \qquad \ell_u =
+ \mathrm{CE}\big(\hat{y}_u,\; p_\theta(y \mid u)\big)
+
+
+This is equivalent to entropy minimization. It is simple but suffers from confirmation bias if
+no confidence threshold or teacher is used.
+
+
+4.2 Π-model and Temporal Ensembling (Laine & Aila, 2017)
+Π-model: pass the same image through the network twice with different augmentation
+and dropout, then penalize the squared difference between the two outputs.
+
+ \ell_u = \big\lVert p_\theta(y \mid \alpha_1(u)) - p_\theta(y \mid
+ \alpha_2(u)) \big\rVert_2^2
+
+
+Temporal Ensembling: instead of a second forward pass, compare against an exponential
+moving average (EMA) of past predictions Z for each image, with bias correction:
+
+ Z_u \leftarrow \alpha Z_u + (1-\alpha)\, z_u, \qquad \tilde{z}_u = \frac{Z_u}
+ {1-\alpha^{t}}, \qquad \ell_u = \lVert z_u - \tilde{z}_u \rVert^2
+
+
+It is more stable, but targets update only once per epoch, which is slow on large datasets
+like ChestX-ray14.
+
+
+
+
+                                                                                        Page 6 of 22
+4.3 Mean Teacher (Tarvainen & Valpola, 2017)
+Mean Teacher averages weights instead of predictions. A student network is trained by
+gradient descent. A teacher network has the same architecture, but its weights are an
+EMA of the student’s weights and get no gradients:
+
+ \theta'_t = \alpha\, \theta'_{t-1} + (1-\alpha)\, \theta_t, \qquad \alpha
+ \approx 0.99 \text{ to } 0.999
+
+
+The student is trained to match the teacher on differently augmented copies of each
+image:
+
+ \mathcal{L} = \mathcal{L}_{s}(\theta) + \lambda(t)\, \frac{1}{N}\sum_{x \in
+ D_L \cup D_U} \big\lVert f_\theta(\alpha_1(x)) - f_{\theta'}(\alpha_2(x))
+ \big\rVert_2^2
+
+
+    Why it works: the teacher is a smoothed ensemble of recent students, so its targets
+    are more accurate and change smoothly every step.
+    At test time, use the teacher (usually slightly better).
+    SRC-MT (your base paper) adds a second consistency term on relations between
+    samples (Section 7).
+
+
+
+
+Mean Teacher training step · student, EMA teacher, two losses
+
+Gradients flow only through the student; the teacher is updated by the EMA rule shown
+on the dashed arrow.
+
+
+
+
+                                                                                      Page 7 of 22
+4.4 Virtual Adversarial Training, VAT (Miyato et al., 2018)
+Instead of random augmentation, VAT finds the small perturbation r that changes the
+prediction most, then trains the model to resist it:
+
+ r_{adv} = \arg\max_{\lVert r\rVert_2 \le \epsilon} \mathrm{KL}\big(p_\theta(y
+ \mid u)\, \Vert\, p_\theta(y \mid u + r)\big), \qquad \ell_u =
+ \mathrm{KL}\big(p_\theta(y \mid u)\, \Vert\, p_\theta(y \mid u +
+ r_{adv})\big)
+
+
+Useful when you are unsure which augmentations are safe for medical images, because it
+needs none.
+
+
+4.5 MixMatch (Berthelot et al., 2019)
+MixMatch combines three ideas:
+
+ 1. Label guessing: average predictions over K augmentations of each unlabeled image.
+ 2. Sharpening with temperature T, to lower entropy:
+
+ \mathrm{Sharpen}(p, T)_c = \frac{p_c^{1/T}}{\sum_{k} p_k^{1/T}}
+
+
+ 3. MixUp between labeled and unlabeled examples (and their targets), with λ ~ Beta(a,
+    a) and λ′ = max(λ, 1 − λ):
+
+ \tilde{x} = \lambda' x_1 + (1-\lambda') x_2, \qquad \tilde{p} = \lambda' p_1
+ + (1-\lambda') p_2
+
+
+The unlabeled loss is MSE between predictions and the mixed, sharpened guesses.
+ReMixMatch later added distribution alignment and augmentation anchoring.
+
+
+4.6 FixMatch (Sohn et al., 2020)
+FixMatch is the simplest strong baseline and the one most reviewers know. For each
+unlabeled image:
+
+ 1. Apply a weak augmentation α (flip-and-shift style) and predict q_b = p_θ(y | α(u_b)).
+ 2. If the top confidence passes a fixed threshold τ (0.95 in the paper), make it a hard
+    pseudo-label ŷ_b = argmax q_b.
+ 3. Apply a strong augmentation     (RandAugment + Cutout) to the same image and train
+   the model to predict ŷ_b.
+
+
+
+
+                                                                                       Page 8 of 22
+ \ell_u = \frac{1}{\mu B}\sum_{b=1}^{\mu B} \mathbb{1}\big(\max(q_b) \ge
+ \tau\big)\; \mathrm{H}\big(\hat{y}_b,\; p_\theta(y \mid \mathcal{A}
+ (u_b))\big)
+
+
+The indicator 1(·) is the confidence mask: low-confidence images contribute nothing.
+Paper defaults: τ = 0.95, μ = 7, λ_u = 1.
+
+
+
+
+FixMatch unlabeled step · weak view makes the label, strong view learns it
+
+The weak view decides the label; the strong view is trained to reproduce it, which
+enforces consistency under heavy perturbation.
+
+
+4.7 Adaptive thresholds: FlexMatch, FreeMatch, SoftMatch
+A fixed τ = 0.95 is bad for imbalanced data: rare classes (Pneumothorax, Nodule/Mass)
+rarely reach it, so they get almost no pseudo-labels. Newer methods adapt the threshold
+per class.
+
+FlexMatch (Zhang et al., 2021), Curriculum Pseudo Labeling. Estimate how well each
+class is learned by counting confident predictions, then scale the threshold:
+
+ \sigma_t(c) = \sum_{u} \mathbb{1}\big(\max p(u) >
+ \tau\big)\,\mathbb{1}\big(\arg\max p(u) = c\big), \quad \beta_t(c) =
+ \frac{\sigma_t(c)}{\max_k \sigma_t(k)}, \quad \tau_t(c) = \frac{\beta_t(c)}{2
+ - \beta_t(c)}\, \tau
+
+
+Hard-to-learn classes get a lower threshold, so they still receive pseudo-labels.
+
+
+
+
+                                                                                     Page 9 of 22
+FreeMatch (Wang et al., 2023), self-adaptive threshold. A global threshold tracks the
+model’s average confidence through an EMA, and per-class EMAs rescale it, so there is no
+hand-set τ:
+
+ \tau_t = m\,\tau_{t-1} + (1-m)\,\frac{1}{\mu B}\sum_{b}\max(q_b), \qquad
+ \tau_t(c) = \frac{\tilde{p}_t(c)}{\max_k \tilde{p}_t(k)}\, \tau_t
+
+
+SoftMatch (Chen et al., 2023) replaces the hard 0/1 mask with a soft weight from a
+truncated Gaussian on confidence, keeping more pseudo-labels while down-weighting
+doubtful ones.
+
+
+4.8 Noisy Student self-training (Xie et al., 2020)
+A teacher labels the unlabeled data (soft or hard). A student, equal or larger, is trained on
+labeled plus pseudo-labeled data with noise (strong augmentation, dropout, stochastic
+depth). The student becomes the next teacher, and the loop repeats. It is a good fit for
+Track E: a DenseNet-121 teacher labels VinDr-CXR, and a ConvNeXt-Tiny student trains on
+the result.
+
+
+4.9 Generative deep SSL (know it, rarely needed)
+    Semi-supervised VAE (Kingma et al., 2014, model M2): the class y is a latent variable,
+    inferred for unlabeled images.
+    Semi-supervised GAN (Salimans et al., 2016): the discriminator predicts K real
+    classes + 1 “fake” class, so unlabeled real images teach it what “real” looks like.
+
+Both were state of the art around 2016 but are now outperformed by consistency and
+pseudo-label hybrids. They are worth one sentence in your literature review.
+
+
+
+5. Self-supervised pretraining and how it differs from SSL
+Self-supervised learning uses no labels at all: a pretext task creates its own targets, and
+the learned encoder is later fine-tuned or probed with labels. SSL uses labels and
+unlabeled data in the same training run. They combine well: pretrain self-supervised, then
+fine-tune semi-supervised.
+
+Main self-supervised families
+
+
+
+
+                                                                                          Page 10 of 22
+ Family               Idea                           Examples          Chest X-ray relevance
+
+ Contrastive          Two views of one image are     SimCLR,           MoCo-CXR adapted MoCo
+                      pulled together, other         MoCo              to chest X-rays
+                      images pushed apart
+
+ Self-                Student matches an EMA         BYOL, DINO,       RAD-DINO: a DINOv2-
+ distillation         teacher on different crops,    DINOv2            style encoder trained on
+                      no negatives                                     chest X-rays only (your
+                                                                       frozen feature extractor)
+
+ Masked               Hide image patches,            MAE               Learns local texture and
+ modelling            reconstruct them                                 anatomy
+
+
+The contrastive NT-Xent (InfoNCE) loss for a positive pair (i, j), with cosine similarity sim
+and temperature τ:
+
+ \ell_{i,j} = -\log \frac{\exp\big(\mathrm{sim}(z_i, z_j)/\tau\big)}{\sum_{k
+ \ne i} \exp\big(\mathrm{sim}(z_i, z_k)/\tau\big)}
+
+
+Why it matters for your defense: an examiner may ask “why not just use a strong
+pretrained encoder and a linear probe?” Your answer: that is your B1 linear-probe baseline
+(E1 shift table). SSL is tested as an addition on top of it, and FAPL actually uses RAD-
+DINO’s feature space as an independent check on the teacher.
+
+
+
+6. Which method to use when
+For your project: label spreading and self-training on RAD-DINO features (Track F) for fast
+search, Mean Teacher / SRC-MT as the reproduced base, FixMatch-style multi-label as the
+strong modern baseline, and FAPL as your contribution.
+
+
+Method          Family       Unlabeled loss   Main strength     Main weakness        Role in your
+                                                                                     thesis
+
+Self-           Classical    Pseudo-labels,   Works with any    Confirmation bias    Track F
+training        wrapper      retrain          classifier                             baseline
+
+Label           Classical    Labels flow on   Fast on cached    Needs good features; Track F
+spreading       graph        kNN graph        features,         graph memory grows baseline; basis
+                                              interpretable     with N²              of kNN gate
+
+S3VM            Classical    Hat loss on      Clear low-        Non-convex, does     Background
+                margin       unlabeled        density idea      not scale            only
+
+
+
+                                                                                                Page 11 of 22
+Method        Family          Unlabeled loss      Main strength       Main weakness           Role in your
+                                                                                              thesis
+
+Pseudo-       Deep            CE on own           Very simple         Confirmation bias       Ablation
+label                         argmax
+
+Π-model /     Deep            MSE between         Simple, no          Slow or noisy targets   Background
+Temporal      consistency     perturbed           thresholds
+Ens.                          outputs
+
+Mean          Deep            MSE to EMA          Stable, standard    Teacher can share       Baseline (SRC-
+Teacher       consistency     teacher             in medical          student’s errors        MT reports
+                                                  imaging                                     78.83 at 20%)
+
+SRC-MT        Deep            MT + relation       Uses inter-         Assumes same            Base (mother)
+              consistency     consistency         sample              distribution            paper
+                                                  structure; CXR-
+                                                  tested
+
+VAT           Deep            KL under            No                  Extra                   Optional
+              consistency     adversarial noise   augmentation        forward/backward
+                                                  design needed       passes
+
+MixMatch      Hybrid          MSE to              Strong on small     Many                    Background
+                              sharpened,          labels              hyperparameters;
+                              mixed guesses                           MixUp on X-rays is
+                                                                      unnatural
+
+FixMatch      Hybrid          Masked CE,          Simple, strong,     Fixed τ starves rare    Strong
+                              weak→strong         widely known        classes                 baseline
+                                                                                              (multi-label
+                                                                                              variant)
+
+FlexMatch /   Hybrid          Per-class           Handles class       Still trusts the        Closest prior
+FreeMatch                     adaptive τ          imbalance           model’s own             for per-class
+                                                                      confidence              thresholds
+
+Noisy         Self-training   Teacher labels,     Scales, good        Several full training   Optional Track
+Student                       noisy student       with big            rounds                  E extension
+                                                  unlabeled sets
+
+FAPL          Hybrid +        MT pseudo-          Independent         Extra cost of kNN       Contribution
+(yours)       external        labels gated by     reliability check   and Grad-CAM
+              gate            kNN + lung-         under domain
+                              mask CAM            shift
+
+
+
+
+                                                                                                         Page 12 of 22
+7. Applying SSL to your thesis
+Your story in one line: SRC-MT shows SSL helps on ChestX-ray14 when labeled and
+unlabeled images share a distribution (77.52 → 79.23 mean AUROC at 20% labels). FAPL
+asks what happens when the unlabeled images come from a different population, and
+adds an independent reliability gate so wrong pseudo-labels are filtered out.
+
+
+7.1 Base paper: SRC-MT (Liu et al., IEEE TMI 2020)
+SRC-MT = Mean Teacher + Sample Relation Consistency. Beyond matching each image’s
+prediction, the student must also match the teacher’s pattern of similarities between
+images in the batch.
+
+For a batch of B images, flatten each image’s feature map into a row of A ∈ R^(B×D), then
+build the relation (Gram) matrix and L2-normalize each row:
+
+ G = A A^\top \in \mathbb{R}^{B \times B}, \qquad R^{(i)} = \frac{G^{(i)}}
+ {\lVert G^{(i)} \rVert_2}, \qquad \mathcal{L}_{src} = \frac{1}
+ {B}\sum_{i=1}^{B} \big\lVert R^{(i)}_{student} - R^{(i)}_{teacher}
+ \big\rVert_2^2
+
+
+ \mathcal{L}_{SRC\text{-}MT} = \mathcal{L}_{s} +
+ \lambda(t)\,\big(\mathcal{L}_{c} + \beta\, \mathcal{L}_{src}\big)
+
+
+L_c is the standard Mean Teacher consistency. Take β and the ramp-up from the paper and
+its code (github.com/liuquande/SRC-MT) when you reproduce it.
+
+
+ Setting (ChestX-ray14 official split, DenseNet-169)   Mean AUROC (%)
+
+ Supervised, 20% labeled                               77.52
+
+ Mean Teacher, 20% labeled                             78.83
+
+ SRC-MT, 20% labeled                                   79.23
+
+ Supervised, 100% labeled (upper bound)                81.75
+
+
+A useful way to say it: SRC-MT closes about 40% of the gap between 20% and 100%
+labels ((79.23 − 77.52) / (81.75 − 77.52) ≈ 0.40). Use this “gap closed” measure for your own
+results too.
+
+
+
+
+                                                                                       Page 13 of 22
+7.2 Adapting SSL to multi-label chest X-rays
+Most SSL papers assume one class per image (softmax). Your task has 7 findings + No
+Finding, and several can co-occur. Changes you must make, and explain:
+
+ 1. Sigmoid + BCE, not softmax + CE (Section 2).
+ 2. Per-class, two-sided pseudo-labels. For each class c, a confident high score gives a
+    positive pseudo-label, a confident low score gives a negative one, and anything in
+    between is ignored (the idea of negative pseudo-labels follows UPS, Rizve et al., ICLR
+    2021):
+
+ \hat{y}_{b,c} = \begin{cases} 1 & p_{b,c} \ge \tau_c^{+} \\ 0 & p_{b,c} \le
+ \tau_c^{-} \\ \text{ignored} & \text{otherwise} \end{cases}, \qquad \ell_u =
+ \frac{1}{\sum m}\sum_{b,c} m_{b,c}\, \ell_{BCE}\big(\hat{y}_{b,c},\,
+ p_\theta(c \mid \mathcal{A}(u_b))\big)
+
+
+ 3. Per-class thresholds, since prevalence differs widely between Effusion and
+    Pneumothorax (FlexMatch / FreeMatch idea).
+ 4. Medically safe augmentations: small rotation (about ±10°), scale/crop, brightness
+    and contrast, mild noise. Avoid horizontal flips (heart side and situs), heavy colour
+   jitter, and strong MixUp, which creates anatomically impossible images.
+ 5. Patient-level splits so no patient sits in both training and test data.
+
+
+7.3 Your method: FAPL (suggested formal notation)
+FAPL keeps an EMA teacher pseudo-label only when two independent checks agree with
+it. Adjust symbols to match your methodology chapter.
+
+
+
+
+                                                                                       Page 14 of 22
+FAPL gating, per image and class · 3 gates, 2 external inputs
+
+Gates 2 and 3 use information outside the student–teacher pair, so a confidently wrong
+teacher is still caught.
+
+Gate 1: teacher confidence with per-class adaptive threshold τ_c (Section 4.7).
+
+Gate 2: RAD-DINO kNN vote. Let N_k(u) be the k nearest labeled images to u in frozen
+RAD-DINO feature space g(·). The vote for class c is the share of neighbours that have it:
+
+ v_c(u) = \frac{1}{k}\sum_{n \in \mathcal{N}_k(u)} y_{n,c}, \qquad
+ \text{agree}_c(u) = \mathbb{1}\big(\,[\,v_c(u) \ge 0.5\,] =
+ \hat{y}_{u,c}\,\big)
+
+
+Gate 3: anatomical plausibility. Grad-CAM shows where the network looked for class c:
+
+
+
+
+                                                                                     Page 15 of 22
+ \alpha^c_k = \frac{1}{Z}\sum_{i,j}\frac{\partial y^c}{\partial A^k_{ij}},
+ \qquad L^c_{CAM} = \mathrm{ReLU}\Big(\sum_k \alpha^c_k A^k\Big), \qquad
+ r_c(u) = \frac{\sum_{i,j} L^c_{CAM,ij}\, M^{lung}_{ij}}{\sum_{i,j}
+ L^c_{CAM,ij}}
+
+
+The gate passes when r_c(u) ≥ ρ (for example ρ = 0.6, a value you tune). Note: for
+Cardiomegaly the heart lies between the lungs, so use a lung-plus-heart (thorax) mask or
+skip this gate for that class.
+
+Final mask and loss:
+
+ m_{u,c} = \mathbb{1}\big(\text{conf}_c(u)\big)\cdot \text{agree}_c(u)\cdot
+ \mathbb{1}\big(r_c(u) \ge \rho\big), \qquad \mathcal{L} = \mathcal{L}_s +
+ \lambda(t)\,\frac{1}{\sum m}\sum_{u,c} m_{u,c}\,
+ \ell_{BCE}\big(\hat{y}_{u,c},\, p_\theta(c \mid \mathcal{A}(u))\big)
+
+
+
+7.4 Why domain shift is the real problem
+Standard SSL assumes labeled and unlabeled images come from the same distribution.
+Across hospitals, scanners, patient populations and label definitions, the teacher
+becomes confidently wrong, and confidence thresholds alone cannot catch this. Evidence
+to cite: Calderon-Ramirez et al. (Applied Soft Computing 2022) report about a 30%
+accuracy drop under clinic mismatch for binary COVID-19 SSL. RSSL (Hang et al., IEEE
+TETCI 2025) weights out-of-distribution unlabeled data by reliability but is not chest X-ray
+specific. FAPL’s gates use evidence outside the student-teacher pair (a frozen foundation
+model and anatomy), which is your argument for why it should be robust.
+
+
+8. Experimental protocol and evaluation
+Examiners judge SSL papers mostly on whether the comparison is fair. Follow the
+“realistic evaluation” rules of Oliver et al. (NeurIPS 2018): same backbone and training
+budget for all methods, a well-tuned supervised baseline, several label fractions, and a
+validation set no larger than is realistic for the labeled budget.
+
+Experiment grid
+
+
+ Axis                            Values
+
+ Label fraction (ChestX-ray14)   1%, 5%, 10%, 20% (SRC-MT comparison), 100%
+                                 (upper bound)
+
+
+
+                                                                                      Page 16 of 22
+ Axis                          Values
+
+ Unlabeled source              Same distribution (rest of ChestX-ray14) vs. shifted
+                               (VinDr-CXR, later local data)
+
+ Methods                       Supervised only · linear probe on RAD-DINO (B1) ·
+                               label spreading · Mean Teacher · SRC-MT ·
+                               FixMatch multi-label · FAPL
+
+ Ablations                     FAPL without kNN gate · without CAM gate · fixed
+                               vs. adaptive τ · k in kNN · ρ
+
+ Seeds                         At least 3 per setting; report mean ± standard
+                               deviation
+
+
+Metrics
+
+   Per-class AUROC and mean AUROC: the standard for ChestX-ray14 and the metric
+   SRC-MT reports.
+   AUPRC for rare classes, since AUROC can look good when positives are very rare.
+   Macro-F1 / sensitivity at fixed specificity for clinical meaning (thresholds chosen on
+   validation data only).
+   Pseudo-label precision and recall per class, measured against the hidden VinDr-CXR
+   labels. This directly shows whether FAPL’s gates remove wrong pseudo-labels, and it
+   is your strongest mechanistic evidence.
+   Calibration (ECE), because SSL uses confidence as a signal:
+
+ \mathrm{ECE} = \sum_{m=1}^{M} \frac{\lvert B_m \rvert}{n}\,\big\lvert
+ \mathrm{acc}(B_m) - \mathrm{conf}(B_m) \big\rvert
+
+
+   Gap closed between the supervised baseline and the 100%-label upper bound
+   (Section 7.1).
+
+Statistics: compare AUROCs on the same test set with the DeLong test or a patient-level
+bootstrap (1,000+ resamples) for 95% confidence intervals. Avoid claiming a win from a
+0.3-point difference without one of these.
+
+
+
+
+                                                                                      Page 17 of 22
+9. Failure modes and how to guard against them
+
+ Problem                 What happens                       Guard
+
+ Confirmation bias       Model trains on its own wrong      EMA teacher, thresholds, ramp-
+                         pseudo-labels and grows more       up of λ, external gates (FAPL)
+                         confident in them
+
+ Distribution            Unlabeled images from another      Measure the shift first (E1
+ mismatch                hospital make the teacher          table); reliability gating; report
+                         confidently wrong; SSL can fall    same-distribution and shifted
+                         below supervised                   results separately
+
+ Class imbalance         Common classes dominate            Per-class adaptive thresholds;
+                         pseudo-labels; rare classes        per-class pseudo-label counts
+                         starve                             in logs
+
+ Threshold too high or   Too high: almost no unlabeled      Track mask rate and pseudo-
+ too low                 data used. Too low: noisy labels   label precision per epoch
+
+ Unrealistic             Strong augmentations change        Medically safe augmentation
+ augmentation            the diagnosis or anatomy           list (Section 7.2)
+
+ Shortcut learning       Model uses text markers,           Lung-mask CAM gate; Grad-
+                         devices or hospital-specific       CAM inspection; external test
+                         artefacts                          set
+
+ Data leakage            Same patient in train and test     Patient-level splits
+                         inflates AUROC
+
+ Weak baseline           SSL gain looks large because the   Tune the supervised baseline
+                         supervised model was under-        with the same effort and
+                         tuned                              budget
+
+ Oversized validation    Using thousands of labeled         Keep validation size realistic
+ set                     validation images contradicts      and report it
+                         the “few labels” premise
+
+ Label noise in source   ChestX-ray14 labels were mined     Acknowledge as a limitation;
+                         from reports by NLP and are        CheXpert / VinDr radiologist
+                         noisy                              labels for testing
+
+
+
+
+                                                                                          Page 18 of 22
+10. Likely defense questions, with model answers
+Q1. Why semi-supervised and not just transfer learning from a big pretrained model?
+They are complementary. Pretraining (RAD-DINO, ImageNet) gives good features; SSL
+then uses unlabeled target-population images during training. My B1 linear probe is
+exactly that transfer baseline, and SSL is measured as the gain on top of it.
+
+Q2. What assumptions does SSL make, and do they hold for your data? Smoothness,
+cluster, low-density and manifold assumptions. They hold reasonably within ChestX-ray14,
+but across hospitals the clusters shift. That is why FAPL checks pseudo-labels against a
+frozen feature space instead of trusting the model’s own confidence.
+
+Q3. What is confirmation bias and how do you handle it? The model learns from its own
+mistakes and becomes more confident in them. I use an EMA teacher, ramp-up of the
+unlabeled weight, per-class thresholds, and two independent gates (kNN agreement and
+lung-mask Grad-CAM).
+
+Q4. Why Mean Teacher / SRC-MT as the base rather than FixMatch? SRC-MT is the
+strongest chest X-ray-specific SSL method with public code and official-split ChestX-
+ray14 numbers, so it can be reproduced and compared fairly. I also report a multi-label
+FixMatch baseline so the comparison covers the modern pseudo-label family.
+
+Q5. How did you adapt FixMatch-style methods to multi-label data? Sigmoid outputs
+with BCE, per-class positive and negative thresholds, and a per-class mask, so each
+finding is pseudo-labeled independently and uncertain classes are ignored.
+
+Q6. Why a kNN vote in RAD-DINO space? RAD-DINO is frozen and trained without our
+labels, so its errors are largely independent of the teacher’s. Agreement between two
+independent sources is more reliable than either alone. It is a one-step form of graph-
+based label propagation.
+
+Q7. Why the lung-mask Grad-CAM gate? Is Grad-CAM reliable? It rejects pseudo-labels
+where the evidence lies outside the anatomy, such as on text markers or devices
+(shortcut learning). Grad-CAM is coarse, so I use it only as a filter with a tunable threshold
+ρ, report an ablation without it, and handle Cardiomegaly with a thorax mask.
+
+Q8. How do you know the gates actually help? VinDr-CXR train labels are hidden during
+training but available for analysis. I measure per-class pseudo-label precision and recall
+with and without each gate, and I run ablations on final AUROC.
+
+Q9. What if SSL performs worse than supervised under domain shift? That is a valid,
+reportable finding and is consistent with the literature. FAPL is designed to reduce that
+harm; the key comparison is FAPL vs. plain Mean Teacher on shifted unlabeled data.
+
+
+                                                                                        Page 19 of 22
+Q10. How do you make sure results are not due to chance or leakage? Patient-level
+splits, at least 3 seeds with mean ± SD, DeLong or bootstrap confidence intervals, and an
+external test set (CheXpert / VinDr test).
+
+Q11. What are the limitations? VinDr-CXR is a proxy until local data and ethics approval
+arrive; ChestX-ray14 labels are NLP-mined and noisy; label harmonization across datasets
+is imperfect; and Grad-CAM localization is coarse.
+
+Q12. What is the computational cost of FAPL? RAD-DINO embeddings are computed
+once and cached, so the kNN vote is cheap. Grad-CAM adds one backward pass per gated
+image; it can be computed every few epochs or only for images that pass the confidence
+gate.
+
+
+11. Cheat sheet, glossary and key papers
+Formula cheat sheet
+
+
+ Concept                Formula (plain form)
+
+ General SSL loss       L = L_sup + λ(t) · L_unsup
+
+ Ramp-up                λ(t) = λ_max · exp(−5 (1 − t/T)²)
+
+ EMA teacher            θ′ ← αθ′ + (1 − α)θ, α ≈ 0.99–0.999
+
+ Consistency            d(f(α₁(u)), f(α₂(u))), d = MSE or KL
+
+ FixMatch mask          1(max q ≥ τ), τ = 0.95
+
+ Sharpening             p_c^(1/T) / Σ_k p_k^(1/T)
+
+ Entropy                −Σ_c p_c log p_c
+
+ FlexMatch threshold    τ_c = β_c / (2 − β_c) · τ
+
+ Label spreading        F ← αSF + (1 − α)Y
+
+ SRC relation matrix    R = row-normalize(A Aᵀ)
+
+ Gap closed             (SSL − supervised) / (full-label − supervised)
+
+
+Glossary
+
+
+
+
+                                                                                     Page 20 of 22
+ Term                             Meaning
+
+ Pseudo-label                     A model-predicted label used as a training target
+                                  for an unlabeled image
+
+ Confidence mask                  0/1 (or soft) weight that keeps only confident
+                                  pseudo-labels
+
+ Weak / strong augmentation       Mild vs. heavy perturbation; FixMatch predicts on
+                                  weak and trains on strong
+
+ EMA                              Exponential moving average; smooths weights or
+                                  predictions over time
+
+ Teacher / student                Teacher makes targets; student learns from them
+
+ Confirmation bias                Reinforcing one’s own wrong predictions
+
+ Domain / distribution shift      Train and deployment data differ (hospital, scanner,
+                                  population)
+
+ Open-set / OOD unlabeled data    Unlabeled images from classes or domains not in
+                                  the labeled set
+
+ Transductive vs. inductive       Transductive labels only the given unlabeled set;
+                                  inductive learns a model for new images
+
+ Linear probe                     Training only a linear classifier on frozen features
+
+
+Key papers to cite (DOIs for the first three are from your research plan; check the others
+before citing)
+
+    Liu Q. et al., SRC-MT, IEEE TMI 39(11):3429–3440, 2020, DOI 10.1109/TMI.2020.2995518
+    Calderon-Ramirez S. et al., Applied Soft Computing, 2022, DOI
+    10.1016/j.asoc.2022.108983
+    Hang et al., RSSL, IEEE TETCI, 2025, DOI 10.1109/TETCI.2024.3444694
+    Tarvainen & Valpola, Mean Teacher, NeurIPS 2017
+    Laine & Aila, Temporal Ensembling (Π-model), ICLR 2017
+    Lee, Pseudo-Label, ICML Workshop 2013
+    Miyato et al., VAT, IEEE TPAMI 2018
+    Berthelot et al., MixMatch, NeurIPS 2019
+    Sohn et al., FixMatch, NeurIPS 2020
+
+
+
+                                                                                         Page 21 of 22
+   Zhang et al., FlexMatch, NeurIPS 2021
+   Wang et al., FreeMatch, ICLR 2023
+   Chen et al., SoftMatch, ICLR 2023
+   Xie et al., Noisy Student, CVPR 2020
+   Rizve et al., UPS (uncertainty-aware pseudo-label selection), ICLR 2021
+   Oliver et al., Realistic Evaluation of Deep SSL, NeurIPS 2018
+   Zhu & Ghahramani, Label Propagation, CMU tech report 2002; Zhou et al., Label
+   Spreading, NeurIPS 2004
+   van Engelen & Hoos, A survey on semi-supervised learning, Machine Learning, 2020
+   Selvaraju et al., Grad-CAM, ICCV 2017
+
+Code to start from: SRC-MT repository (github.com/liuquande/SRC-MT); the USB library
+(Unified Semi-supervised Benchmark), which implements Mean Teacher, FixMatch,
+FlexMatch, FreeMatch and SoftMatch in PyTorch; scikit-learn semi_supervised for Track
+F baselines.
+
+
+
+
+                                                                                   Page 22 of 22
+

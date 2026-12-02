@@ -1,0 +1,7 @@
+<section id="finetune" data-transition="fade">
+<p class="eyebrow">Results · fine-tuning the network (Track E on CPU)</p>
+<h2>Fine-tuning: semi-supervised learning backfires</h2>
+<img src="/_blob/db8ca70104e18755f1b7b9e5ed906853" alt="Bar charts at 10% labels comparing frozen features with partial fine-tuning. Fine-tuning is lower for every method: supervised 0.874 to 0.851, Mean Teacher 0.888 to 0.828, FAPL 0.887 to 0.832 macro AUROC; bacterial vs viral drops similarly. Fine-tuning with all labels reaches 0.873." style="width:1400px;height:560px;object-fit:contain">
+<p style="margin-top:24px">Why: the viral class collapses. Mean Teacher and FAPL recognised 0–10% of viral test images, and FAPL never kept a viral pseudo-label.</p>
+<aside>Here the last 8 dense layers, the final norm and the classifier were trained, 2.2 million parameters, for 250 steps at 10% labels and 520 at 100%, two seeds. Fine-tuning was worse than frozen features everywhere, and Mean Teacher and FAPL fell below supervised fine-tuning by about 0.02 macro AUROC in both seeds. The teacher rarely predicts viral, so consistency targets and pseudo-labels push the student towards bacterial. The kNN gate still raised pseudo-label precision; the lung gate stayed near chance. The fix to test next is class-balanced pseudo-labelling with full fine-tuning on a GPU.</aside>
+</section>

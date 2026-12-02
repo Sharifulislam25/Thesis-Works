@@ -1,0 +1,1045 @@
+Semi-Supervised Chest X-Ray Research Plan
+ Nov 10, 2026 · ​Octolock
+
+
+
+Summary and the key decision
+Go multi-label, but scoped to 6–8 harmonized findings — not a single disease and not all
+14. Run a binary Normal-vs-Abnormal pilot in week 1 only to debug the pipeline, then
+switch to the multi-label task for every reported result.
+
+Why multi-label wins for this project:
+
+    Your unlabeled X-rays are not curated. A hospital pool contains every disease at
+    once. A single-disease model treats all other findings as noise, which is exactly the
+    labeled/unlabeled class-mismatch problem NoTeacher had to engineer around.
+    The benchmarks are multi-label. The strongest SSL papers (SRC-MT, S²MTS², ACPL)
+    all report on ChestX-ray14 multi-label. You can only compare against them on that
+    task.
+    Co-occurrence is clinically real. Effusion, atelectasis and cardiomegaly frequently
+    appear together; a reviewer will ask why you ignored that.
+    Scoping keeps it feasible. 6–8 labels that exist in every source dataset avoid the label-
+    noise and rare-class problems of the full 14, and keep compute small.
+
+The working thesis: labeled public (secondary) chest X-rays + unlabeled local X-rays from a
+different population → a semi-supervised, domain-shift-aware multi-label classifier, with
+pseudo-labels checked by a frozen chest X-ray foundation model and lung anatomy. This is
+cheap to compute, defensible, and has a clear gap (section 3).
+
+
+Base (mother) paper
+Base paper: Liu Q., Yu L., Luo L., Dou Q., Heng P.-A. “Semi-Supervised Medical Image
+Classification With Relation-Driven Self-Ensembling Model” (SRC-MT), IEEE
+Transactions on Medical Imaging 39(11):3429–3440, 2020. DOI:
+10.1109/TMI.2020.2995518. Code: github.com/liuquande/SRC-MT.
+
+Why this one:
+
+    Q1 journal, highly cited, public code — you can reproduce it, and reviewers know it.
+    Same task as yours: multi-label thorax disease classification on ChestX-ray14 with a
+    teacher–student (Mean Teacher) loop, which is exactly the loop FAPL modifies.
+
+
+
+                                                                                       Page 1 of 24
+      Clear numbers to beat on the official split (70/10/20), DenseNet-169, 20% labeled:
+      supervised-only 77.52 → Mean Teacher 78.83 → SRC-MT 79.23 mean AUROC; fully
+      supervised upper bound 81.75 (paper).
+      Later work compares against it (S²MTS², ACPL, DT-SC), so beating it places you in
+      that lineage.
+
+How to use it:
+
+    1. Reproduce SRC-MT at 20% labels on ChestX-ray14 (department GPU). Aim to land
+       within about 0.5 AUROC of 79.23; report your reproduced number, not theirs.
+    2. Extend: keep its Mean Teacher backbone and replace its consistency target with
+       FAPL’s gated pseudo-labels (foundation-model vote + anatomy check).
+    3. Move the setting: labeled ChestX-ray14 → unlabeled VinDr-CXR / local X-rays. SRC-
+       MT never tested this, which is where your contribution sits.
+
+Closest problem-setting paper (cite it in the gap): Calderon-Ramirez et al., Applied Soft
+Computing 2022 (10.1016/j.asoc.2022.108983) showed that unlabeled chest X-rays from a
+different clinic cut SSL accuracy by almost 30%, but only for binary COVID-19 detection.
+Your work extends this to multi-label, cross-population, with foundation-model and
+anatomy gating.
+
+
+Top 10 papers to read first
+Ordered by how directly they shape your method. Several are conference papers (CVPR,
+MICCAI, ICCV); use them for method background and cite the Q1 journal papers in the
+matrix below for the paper itself. Papers 1–4 are the SSL baselines you must compare
+against; 6 and 10 match your exact setting (labeled source + unlabeled target from a new
+population); 7–8 give you a compute-cheap backbone.
+
+
+#        Paper           Venue, year   Idea in one line   CXR data        Why you need it
+
+1        Relation-       IEEE TMI,     Mean Teacher       ChestX-ray14,   Classic consistency baseline;
+         driven self-    2020 (Q1)     + consistency      single- and     public code
+         ensembling                    of sample-to-      multi-label     (github.com/liuquande/SRC-
+         (SRC-MT) —                    sample                             MT)
+         Q. Liu et al.                 relations
+                                       under
+                                       perturbation
+
+
+
+
+                                                                                                     Page 2 of 24
+#   Paper            Venue, year      Idea in one line   CXR data        Why you need it
+
+2   ACPL: Anti-      CVPR, 2022       Pseudo-label       ChestX-ray14    SOTA-level pseudo-labelling for
+    curriculum                        the most           multi-label     imbalanced multi-label; closest
+    pseudo-                           informative                        relative of the proposed method
+    labelling — F.                    samples first;
+    Liu et al.                        ensemble of
+                                      CNN + KNN
+                                      gives the label
+
+3   NoTeacher —      Medical          Two                Radiographs,    Explicitly handles class-
+    Unnikrishnan     Image            independent        multi-label     distribution mismatch between
+    et al.           Analysis, 2021   networks +                         labeled and unlabeled data
+                     (Q1)             graphical
+                                      model instead
+                                      of an EMA
+                                      teacher
+
+4   Self-            MLMI @           Contrastive        ChestX-ray14,   Shows pre-training on unlabeled
+    supervised       MICCAI, 2021     self-              CheXpert        CXRs + SSL fine-tuning beats
+    Mean Teacher                      supervised                         SSL alone; code
+    (S²MTS²) — F.                     pre-training of                    (github.com/fengbeiliu/semi-
+    Liu et al.                        the mean                           chest)
+                                      teacher, then
+                                      SSL fine-
+                                      tuning
+
+5   GraphX-NET       MICCAI, 2019     Graph-based        ChestX-ray14    Extreme-low-label regime;
+    — Aviles-                         transductive                       inspiration for kNN/graph
+    Rivero et al.                     label                              pseudo-labels on frozen
+                                      propagation                        features
+                                      with class
+                                      priors
+
+6   Semi-            IEEE ISBI,       GAN                PLCO, NIH       The earliest paper in exactly
+    supervised       2018             discriminator      CXR             your setting: labeled source +
+    GAN with                          classifies                         unlabeled new-site data
+    domain                            normal /
+    adaptation —                      disease / fake
+    Madani et al.                     using labeled
+                                      source +
+                                      unlabeled
+                                      target
+
+
+
+
+                                                                                                     Page 3 of 24
+#      Paper             Venue, year     Idea in one line   CXR data       Why you need it
+
+7      Big self-         ICCV, 2021      SimCLR on          CheXpert (5    Evidence that unlabeled in-
+       supervised                        ImageNet,          findings)      domain X-rays improve label
+       models                            then on                           efficiency and robustness to
+       (MICLe) —                         unlabeled                         shift
+       Azizi et al.                      medical
+                                         images, then
+                                         fine-tune
+
+8      RAD-DINO —        Nature          DINOv2             Multi-source   Free frozen encoder
+       Pérez-García      Machine         continued on       CXR (838k      (huggingface.co/microsoft/rad-
+       et al.            Intelligence,   chest X-rays,      images)        dino): extract features once,
+                         2025            image-only                        train on CPU/small GPU
+                                         supervision
+
+9      Dual Teacher      arXiv, 2024     Two mean           Pneumonia      A recent consistency method to
+       Sample                            teachers:          CXR, ISIC,     cite as current SOTA direction
+       Consistency                       absolute +         MRI
+       (DT-SC) — Q.                      relative-
+       Zhang et al.                      location
+                                         consistency,
+                                         contrastive
+                                         scattering
+
+10     Cross-            MICCAI,         Measures shift     NIH + others   The template for a low/middle-
+       population        2024;           from three         → Nigeria      income-country contribution —
+       domain shift in   extended in     source                            the Bangladesh analogue is your
+       CXR — Musa        Scientific      populations to                    gap
+       et al.            Reports, 2025   a Nigerian
+                                         target;
+                                         adversarial
+                                         domain
+                                         adaptation
+
+
+Also worth skimming: Multi-label CXR with single positive labels (MPC), IEEE TMI 2024 —
+weak-to-strong pseudo-label consistency for partially labeled multi-label CXR; and
+PercentMatch — per-class dynamic thresholds for multi-label SSL.
+
+
+Literature review matrix (Q1 journal papers, 2024–2026)
+19 journal papers published 2024–2026, every DOI checked on Crossref. Rows 1–11 are
+semi-supervised and label-efficient CXR methods, 12–13 domain shift, 14 anatomy
+guidance, 15–17 foundation encoders, 18–19 a benchmark and a counterpoint. Older
+
+
+
+
+                                                                                                     Page 4 of 24
+classics (SRC-MT, NoTeacher, Calderon-Ramirez 2022) are not in this matrix; they stay in
+the base-paper and top-10 sections as background. Quartiles are SJR; confirm on
+scimagojr.com for the year your department uses.
+
+#      Authors (year)     Journal · Q    DOI            Data             Setting & labels     Method              Key result        Limitation / gap
+       & paper                                                                                                                      for us
+
+1      Ma et al. (2026)   Scientific     10.1038/s41    ChestX-          20% labeled;         Self-               0.7612 mean       Same-source
+       — Adaptive         Reports · Q1   598-026-       ray2017,         model capped         supervised          AUC on            data; below
+       self-                             64015-8        ChestX-ray14     at 5.7M              distillation into   ChestX-ray14      SRC-MT’s 79.23
+       supervised                                                        parameters           MobileViT-v2-       and 90.06%        but far cheaper
+       knowledge                                                                              S, attention-       accuracy on       — a compute-
+       transfer (Ada-                                                                         guided              ChestX-           efficiency
+       SKT v2)                                                                                anatomical          ray2017 with      reference
+                                                                                              feature             20% labels
+                                                                                              alignment
+
+2      Mahin et al.       IEEE           10.1109/AC     Two public CXR   Binary and 4-        MobileNetV3 +       FreeMatch:        Single-label,
+       (2026) —           Access · Q1    CESS.2026.     datasets         class; 20–30%        FixMatch /          97% accuracy      accuracy only,
+       Interpretable,                    3722370        (pneumonia;      labels               FlexMatch /         with 20%          no population
+       uncertainty-                                     COVID-                                FreeMatch,          (binary) and      shift
+       aware SSL for                                    19/normal/pneu                        Grad-CAM, MC        30% (4-class)
+       CXR                                              monia/TB)                             dropout             labels
+
+3      Muthukumaras       Scientific     10.1038/s41    4,578 chest X-   5 classes            CNN features        98.86% overall    Single-label,
+       wamy et al.        Reports · Q1   598-026-       ray and CT       (bacterial, viral,   refined by a        classification    mixed
+       (2026) — Semi-                    38849-1        images           fungal, general      cascade forest      rate              modalities,
+       supervised                                                        pneumonia,           + pseudo-                             small dataset,
+       CNN-cascade                                                       normal)              labelling                             no external
+       forest for                                                                                                                   test
+       pneumonia
+
+4      Balaram et al.     IEEE JBHI ·    10.1109/JBH    X-ray, CT, MRI   SSL + active         Evidential          Gains over        Needs an
+       (2026) —           Q1             I.2026.3696    datasets         learning, noisy      versions of         SSAL              annotator in
+       CSEAL: semi-                      868                             labels               pseudo-             baselines; near   the loop
+       supervised                                                                             labelling, VAT,     fully
+       evidential                                                                             Mean Teacher,       supervised
+       active learning                                                                        NoTeacher           with very small
+                                                                                                                  labeled sets
+
+5      Xu et al. (2026)   IEEE JBHI ·    10.1109/JBH    Medical image    Consistency-         Plug-in that        Beats             Datasets not
+       — Causality-       Q1             I.2026.3696    classification   based SSL            keeps causal        consistency       named in the
+       driven                            015            benchmarks                            features and        baselines with    abstract;
+       consistency for                                                                        suppresses          little extra      relevant to
+       semi-                                                                                  confounders in      compute           shortcut risk
+       supervised                                                                             consistency
+       classification                                                                         learning
+
+6      Hang et al.        IEEE TETCI ·   10.1109/TET    Three public     Unlabeled data       Weight              Outperforms       Closest recent
+       (2025) — RSSL:     Q1 (verify)    CI.2024.34     medical image    containing out-      network scores      SSL baselines     method to our
+       reliability-                      44694          datasets         of-distribution      each unlabeled      on all three      gap, but not
+       aware SSL                                                         images from          image +             datasets          CXR-specific
+                                                                         other                pseudo-label                          or multi-label
+                                                                         populations          self-
+                                                                         and devices          refinement
+
+7      Díaz Berenguer     Medical        10.1016/j.me   ChestX-ray14,    Single- and          Decorrelated        Competitive       Assumes
+       et al. (2024) —    Image          dia.2024.10    ISIC, MRNet,     multi-label;         two-network         with or better    unlabeled data
+       Distance           Analysis ·     3107           COV19-CT-DB      small label          views + graph-      than SOTA SSL     share the
+       correlation +      Q1                                             budgets              attention           on 4              labeled
+       graph                                                                                  regularization      benchmarks        distribution
+       attention SSL                                                                          on unlabeled
+                                                                                              data
+
+
+
+
+                                                                                                                                            Page 5 of 24
+#    Authors (year)     Journal · Q    DOI            Data              Setting & labels   Method             Key result         Limitation / gap
+     & paper                                                                                                                     for us
+
+8    Xiao et al.        IEEE TMI ·     10.1109/TMI.   CheXpert,         Multi-label; one   Weak-to-           Outperforms        Partial labels,
+     (2024) —           Q1             2024.34216     MIMIC-CXR         positive label     strong pseudo-     single-positive    not unlabeled
+     Multi-label                       44                               per image          label              baselines on       images; same-
+     CXR with                                                                              consistency at     both datasets      source data
+     single positive                                                                       image, feature
+     labels (MPC)                                                                          and batch level
+
+9    Dong et al.        Applied        10.1016/j.as   Chest X-rays,     Multi-label        Joint pretext      Joint pretext      Simulated label
+     (2024) — Self-     Soft           oc.2024.111    simulated         with missing       tasks; new         tasks clearly      gaps; same-
+     supervised         Computing      855            missing labels    annotations        reverse vicinal    improve            source data
+     pre-training for   · Q1                                                               risk               downstream
+     partially                                                                             minimization       performance
+     supervised
+     multi-label CXR
+
+10   Chae et al.        Applied        10.1016/j.as   Three CXR         Multi-label        Contrastive        Less labeled       Pre-training
+     (2024) —           Soft           oc.2024.112    datasets          with reduced       pre-training;      data needed;       only, no
+     SURE:              Computing      101                              labels             hard negatives     beats existing     pseudo-labels
+     contrastive        · Q1                                                               weighted by        methods            on unlabeled
+     learning with                                                                         similarity,                           target
+     hard negatives                                                                        uncertainty,
+                                                                                           representative
+                                                                                           ness
+
+11   Thiam et al.       Scientific     10.1038/s41    Chest             Semi-              Segment heart      Robust in          One finding
+     (2024) —           Reports · Q1   598-024-       radiographs,      supervised         and thorax,        cross-domain       only; supports
+     Cardiomegaly                      56079-1        cross-domain      heart and          compute CTR,       evaluation;        an anatomy-
+     via semi-                                        test              thorax             threshold it       interpretable      based check
+     supervised                                                         segmentation                                             for
+     cardiothoracic                                                                                                              cardiomegaly
+     ratio
+
+12   Musa et al.        Scientific     10.1038/s41    3 source          Domain             Supervised         90.08%             Needs target
+     (2025) —           Reports · Q1   598-025-       populations →     adaptation         adversarial        accuracy, 96%      labels; not
+     Cross-                            95390-3        Nigerian CXR      with labeled       domain             AUC on the         semi-
+     population                                                         target             adaptation         Nigerian target    supervised
+     domain shift in
+     CXR
+
+13   He et al. (2024)   Scientific     10.1038/s41    Cross-dataset     Abnormal vs        BiFormer           Average AUC        Binary
+     — Wasserstein      Reports · Q1   598-024-       chest X-rays      normal; source     features +         +14.8% over no     abnormal only
+     distance +                        53311-w                          → target           Wasserstein /      adaptation
+     discrepancy                                                                           contrastive
+     metric                                                                                domain
+     (WDDM)                                                                                discrepancy
+
+14   Shabina et al.     Scientific     10.1038/s41    Multi-label       Fully              Soft lung priors   Lung-prior         Supervised
+     (2026) —           Reports · Q1   598-026-       thoracic CXR      supervised,        from a pre-        guidance           only; supports
+     AGFR-Net:                         59302-3                          imbalanced         trained            improves           our lung-mask
+     anatomy-                                                           labels             segmenter +        multi-label        gate
+     guided feature                                                                        cascaded           results under
+     refinement                                                                            attention; focal   imbalance (per
+                                                                                           + weighted         authors)
+                                                                                           BCE loss
+
+15   Pérez-García et    Nature         10.1038/s42    838k multi-       Image-only         DINOv2             Matches or         Frozen encoder
+     al. (2025) —       Machine        256-024-       source chest X-   self-              continued on       beats              only — our
+     RAD-DINO           Intelligence   00965-w        rays              supervision        CXR                language-          feature source
+                        · Q1                                                                                  supervised
+                                                                                                              encoders;
+                                                                                                              public weights
+
+16   Moutakanni et      Nature         10.1038/s41    840k training     Self-              Large-scale        State of the art   Training cost
+     al. (2026) —       Communica      467-026-       and 82k test X-   supervised         self-              on 9 radiology     out of reach;
+     RayDINO            tions · Q1     76076-4        rays from 12      encoder +          supervised         tasks; better      usable as a
+                                                      public datasets   small adapters     visual encoder;    generalization     frozen encoder
+                                                                                           bias analysis by   to unseen
+                                                                                           population,        populations
+                                                                                           age, sex
+
+
+
+
+                                                                                                                                         Page 6 of 24
+#       Authors (year)      Journal · Q    DOI            Data              Setting & labels   Method            Key result        Limitation / gap
+        & paper                                                                                                                    for us
+
+17      Yao et al.          npj Digital    10.1038/s41    Large             Self-              Semantic +        Leading results   Alternative
+        (2025) — EVA-       Medicine ·     746-025-       unlabeled X-ray   supervised         geometric self-   on 11+            encoder for our
+        X                   Q1             02032-z        corpus            foundation         supervision       pathology         ablation
+                                                                            model                                tasks; strong
+                                                                                                                 few-shot
+
+18      Lin et al. (2025)   Medical        10.1016/j.me   377,110 CXRs,     Long-tailed        Challenge         Multimodal        Supervised
+        — CXR-LT 2024       Image          dia.2025.10    45 labels         multi-label +      overview of       models and        focus; useful
+        challenge           Analysis ·     3739                             zero-shot          top solutions     generative        for rare-class
+                            Q1                                                                                   noisy-label       handling
+                                                                                                                 handling lead
+
+19      Espis et al.        Scientific     10.1038/s41    Pneumonia         Binary tasks;      Repeated-seed     Supervised        Counterpoint:
+        (2025) —            Reports · Q1   598-025-       CXR (~1,214       varied label       comparison of     beat self-        why we report
+        Supervised vs                      99000-0        training          availability       supervised and    supervised in     several seeds
+        self-                                             images), MRI,                        self-             most small-set    and label
+        supervised on                                     OCT                                  supervised        experiments       budgets
+        small,                                                                                 training
+        imbalanced
+        data
+
+
+
+How to read it for the gap: rows 1–5 and 7–11 assume labeled and unlabeled X-rays come
+from the same source. Row 6 (RSSL) down-weights out-of-distribution unlabeled images,
+but it is not chest-X-ray specific or multi-label. Rows 12–13 adapt across populations but
+need target labels or skip pseudo-labels. Rows 15–17 give strong frozen encoders, yet
+none of these papers uses them to check pseudo-labels under population shift. Multi-
+label, cross-population SSL with foundation-model and anatomy checks remains open.
+
+
+Literature review and research gaps
+Semi-supervised CXR classification has moved through four families, and almost all of
+them assume the labeled and unlabeled images come from the same hospital. That
+assumption is the gap you can own.
+
+
+How the field developed
+ 1. Generative SSL (2018). Madani et al. used a semi-supervised GAN whose
+    discriminator learns from labeled source and unlabeled target X-rays, reporting an
+     order of magnitude fewer labels for cardiac abnormality detection and better
+     robustness on a new dataset. GANs are now rarely used because training is unstable.
+ 2. Graph / transductive SSL (2019). GraphX-NET propagates labels over a similarity
+     graph of images. It works at extreme low label counts but scales poorly to large pools.
+ 3. Consistency and teacher–student SSL (2020–2024). SRC-MT adds relation
+    consistency to Mean Teacher; NoTeacher replaces the EMA teacher with two peer
+     networks and adapts to multi-label and labeled/unlabeled class mismatch; S²MTS²
+
+
+
+
+                                                                                                                                           Page 7 of 24
+   pre-trains the teacher contrastively; DT-SC (2024) adds relative-location consistency
+   with two teachers. This is the most cited family on ChestX-ray14.
+ 4. Pseudo-labelling revisited (2022–). ACPL showed a carefully selected pseudo-
+    labelling scheme (informative samples first, CNN + KNN ensemble) can beat
+    consistency methods on imbalanced multi-label CXR. PercentMatch and the MPC
+   framework add per-class thresholds and weak-to-strong consistency.
+
+In parallel, self-supervised foundation encoders changed the starting point: Azizi et al.
+showed in-domain unlabeled X-rays improve label efficiency, and RAD-DINO (2025)
+provides a frozen chest X-ray encoder strong enough that a linear probe is a serious
+baseline. Separately, domain-shift work (Musa et al., MICCAI 2024) shows models trained
+on Western datasets lose accuracy on an African population, but it uses labeled target
+data rather than SSL.
+
+
+
+
+                                                                                    Page 8 of 24
+Gaps you can claim
+
+ Gap                         What the literature does         What you can do
+
+ G1 — Source/target shift    Most SSL benchmarks split        Labeled = public secondary
+ inside SSL                  one dataset (ChestX-ray14)       data; unlabeled = a different
+                             into labeled/unlabeled parts;    population (Bangladesh or a
+                             Calderon-Ramirez et al. (2022)   held-out South/Southeast
+                             measured a ~30% accuracy         Asian set)
+                             drop under clinic mismatch,
+                             but only for binary COVID-19
+
+ G2 — Pseudo-label           Confidence thresholds from       Accept a pseudo-label only
+ reliability under shift     the student itself;              when the student and a
+                             confirmation bias grows under    frozen foundation-model kNN
+                             shift                            agree
+
+ G3 — Anatomically           Pseudo-labels are never          Reject a positive pseudo-
+ implausible pseudo-         checked against where the        label whose saliency peak lies
+ labels                      model looked                     outside the lung/heart region
+
+ G4 — Compute                SOTA methods train large         Cache frozen embeddings
+                             CNNs end to end for days         once; most experiments run
+                                                              in minutes on a small GPU
+
+ G5 — Population             Almost no SSL CXR results        Report per-population
+ evidence                    reported for South Asian         AUROC, calibration and
+                             patients                         failure cases
+
+
+G1 + G2 + G3 together form the method; G4 and G5 strengthen the defense and the
+journal pitch.
+
+
+Problem statement and research questions
+Working title: Foundation-Model and Anatomy-Guided Pseudo-Labelling for Cross-
+Population Semi-Supervised Multi-Label Chest X-Ray Classification.
+
+Problem. Labeled chest X-ray datasets come mostly from US, European and East Asian
+hospitals. Local hospitals in Bangladesh have many X-rays but no radiologist labels.
+Training on the public labels alone loses accuracy on the local population, and standard
+SSL pseudo-labels become unreliable exactly where the shift is largest.
+
+
+
+
+                                                                                        Page 9 of 24
+Research questions.
+
+ 1. RQ1 — Shift. How much does a classifier trained on public labeled CXRs lose (AUROC,
+    calibration) on the local unlabeled population?
+ 2. RQ2 — SSL gain. How much of that loss do standard SSL methods (Mean Teacher,
+    FixMatch-style, self-training) recover when the unlabeled data comes from the target
+    population?
+ 3. RQ3 — Method. Does filtering pseudo-labels by (a) agreement with a frozen
+    foundation-model kNN and (b) lung-region saliency improve accuracy and calibration
+    over confidence-only pseudo-labelling?
+ 4. RQ4 — Label efficiency. At 1%, 5%, 10% and 25% of the labeled source data, how
+    close does the method get to the 100%-label supervised model?
+
+Hypothesis. Agreement-filtered, anatomy-checked pseudo-labels reduce confirmation
+bias under shift, giving a higher mean AUROC and lower calibration error on the target
+population than confidence-threshold SSL at the same label budget.
+
+
+Datasets and label harmonization
+Use NIH ChestX-ray14 as the labeled source, CheXpert as a second source / external test,
+and VinDr-CXR as the unlabeled target until local hospital data is approved. Sizes below
+are approximate, from the dataset papers; confirm on download.
+
+
+Role            Dataset            Size (approx.)   Population   Access              Notes
+
+Labeled         NIH ChestX-ray14   112k frontal     USA          Open (NIH /         NLP-mined labels,
+source                             images, ~31k                  Kaggle)             ~10% noisy; you
+                                   patients, 14                                      already used it in
+                                   labels                                            ChestX AI
+
+Second          CheXpert (small,   224k images,     USA          Free registration   Has uncertain
+source /        downsampled)       65k patients                  (Stanford AIMI)     labels: map U-
+external test                                                                        Ones for
+                                                                                     atelectasis, U-
+                                                                                     Zeros elsewhere
+
+
+
+
+                                                                                                 Page 10 of 24
+Role            Dataset             Size (approx.)     Population    Access                Notes
+
+Unlabeled       VinDr-CXR           ~18k PA            Vietnam       PhysioNet             Radiologist labels
+target                              images (15k                      credentialed;         + boxes. Hide
+(proxy)                             train / 3k test)                 Kaggle VinBigData     train labels =
+                                                                     copy has box labels   unlabeled pool;
+                                                                                           keep test labels =
+                                                                                           target evaluation
+                                                                                           and localization
+                                                                                           check
+
+Unlabeled       Local hospital X-   2,000–5,000        Bangladesh Ethics approval +        The novelty. Get
+target (real)   rays                frontal images                de-identification        200–500 labeled
+                                    is enough                                              by a radiologist as
+                                                                                           the final test set
+
+Optional TB     TBX11K,             ~11k / 662 / 138   China, USA    Open                  Only add TB if you
+extension       Shenzhen,                                                                  control dataset-
+                Montgomery                                                                 source shortcuts
+                                                                                           (see risks)
+
+
+
+Target label set (7 findings + No Finding)
+
+ Target label              NIH ChestX-ray14            CheXpert                   VinDr-CXR
+
+ No Finding                No Finding                  No Finding                 No finding
+
+ Cardiomegaly              Cardiomegaly                Cardiomegaly               Cardiomegaly
+
+ Pleural Effusion          Effusion                    Pleural Effusion           Pleural effusion
+
+ Consolidation /           Consolidation OR            Consolidation OR           Consolidation OR
+ Pneumonia                 Pneumonia                   Pneumonia                  Pneumonia
+
+ Atelectasis               Atelectasis                 Atelectasis                Atelectasis
+
+ Nodule / Mass             Nodule OR Mass              Lung Lesion                Nodule/Mass
+
+ Pneumothorax              Pneumothorax                Pneumothorax               Pneumothorax
+
+ Edema (optional)          Edema                       Edema                      (not labeled — drop
+                                                                                  for target eval)
+
+
+
+
+                                                                                                         Page 11 of 24
+Preprocessing rules (apply identically to every dataset)
+ 1. Keep frontal views only (PA, plus AP if the target has AP); drop lateral, pediatric (<18 y
+   where metadata exists) and unreadable images.
+ 2. DICOM → 8-bit PNG: apply the VOI LUT / windowing, invert MONOCHROME1, crop
+    black borders.
+ 3. Resize the long side to 512 and store; train at 224–320 to save compute.
+ 4. Remove burned-in text and all patient identifiers from local data before it leaves the
+    hospital.
+ 5. Split by patient, never by image (NIH has many images per patient — image-level
+   splits leak).
+ 6. Remove near-duplicates with perceptual hashing.
+ 7. Generate a lung mask per image with a pretrained segmentation model (e.g. the one
+   in TorchXRayVision); store it for the anatomy check.
+ 8. Write a data card: counts per label per split, view/sex/age distribution, exclusions and
+    why.
+
+
+
+
+                                                                                        Page 12 of 24
+Research pipeline
+
+
+
+
+research pipeline · 5 phases, FAPL loop highlighted
+
+Phases 1–3 are the “dataset ready” work and run once; that is the 2-week target. Phase 4 is
+where the department GPU is needed, and only for the final end-to-end runs.
+
+
+Methodology
+The proposed method, FAPL (Foundation- and Anatomy-guided Pseudo-Labelling), is a
+weak-to-strong teacher–student SSL loop where a pseudo-label is kept only if three
+independent checks agree. Everything heavy is computed once and cached, so the loop
+
+
+                                                                                     Page 13 of 24
+itself is cheap.
+
+
+Two training tracks (this is how you live with limited compute)
+    Track F — frozen features (your laptop / Colab / Kaggle). Extract RAD-DINO
+    embeddings for every image once. Train small MLP heads with SSL on the cached
+    vectors. Each run takes minutes, so all ablations and seeds happen here.
+    Track E — end-to-end (department GPU). Fine-tune DenseNet-121 or ConvNeXt-Tiny
+    at 320 px with the same loss, only for the final best configurations. This is what goes in
+    the headline table.
+
+
+FAPL, step by step
+ 1. Teacher prediction. The EMA teacher predicts per-class probabilities pᶜ on a weakly
+    augmented target image.
+ 2. Foundation-model vote. Find the k nearest labeled source images in RAD-DINO space
+    (cosine, k ≈ 20) and average their labels → qᶜ.
+ 3. Per-class adaptive thresholds. Set τᶜ⁺ and τᶜ⁻ per class from percentiles of the
+    teacher’s scores, so rare classes are not starved (PercentMatch idea).
+ 4. Agreement gate. Positive pseudo-label if pᶜ > τᶜ⁺ and qᶜ is high; negative if both are
+    low; otherwise the class is masked out of the loss for that image.
+ 5. Anatomy gate (lung findings only). For a positive pseudo-label, compute Grad-CAM;
+    keep it only if most of the top saliency falls inside the cached lung mask.
+    Cardiomegaly and No Finding skip this gate.
+ 6. Student update. Train the student on a strongly augmented view of the same image
+    against the surviving pseudo-labels; update the teacher by EMA.
+
+Loss, with M the agreement mask and λ(t) a sigmoid ramp-up over the first epochs:
+
+ \mathcal{L} = \mathcal{L}_{\text{sup}}(x_s, y_s) + \lambda(t) \, \frac{1}
+ {|M|} \sum_{(i,c) \in M} \text{BCE}\big(f_{\text{student}}
+ (\mathcal{A}_{\text{strong}}(x_t^i))_c, \hat{y}^i_c\big)
+
+
+L_sup is asymmetric loss (ASL), class-weighted BCE, or class-balanced focal loss (Shakil
+et al., 2026) on the labeled source batch. The weight on the pseudo-label term ramps up
+along a sigmoid over the first epochs (Shakil et al., 2026).
+
+
+
+
+                                                                                       Page 14 of 24
+Baselines (all at the same label budgets)
+
+ ID       Baseline                                     Why it is there
+
+ B0       Supervised, source only (DenseNet-121,       Lower bound; measures RQ1 shift
+          ImageNet init)
+
+ B1       Frozen RAD-DINO + linear probe               Strong cheap baseline reviewers will
+                                                       ask for
+
+ B2       Confidence-threshold self-training           Simplest pseudo-labelling
+
+ B3       Mean Teacher                                 Standard consistency SSL
+
+ B4       FixMatch adapted to multi-label              Modern weak-to-strong SSL
+
+ B5       SRC-MT (public code)                         Published CXR SSL method
+
+ B6       ACPL (if its public code runs)               Closest published pseudo-labelling
+                                                       method
+
+ B7       Oracle: trained with target labels           Upper bound; shows the gap closed
+
+
+
+Default training settings
+      Label budgets: 1%, 5%, 10%, 25%, 100% of source patients; 3 seeds each.
+      Batch: 32 labeled + 96 unlabeled (ratio 1:3); AdamW, lr 1e-4, weight decay 1e-4; EMA
+      momentum rising 0.90 → 0.999 (Shakil et al., 2026); mixed precision.
+      Weak augmentation: random resized crop (scale 0.9–1.0), rotation ±7°,
+      brightness/contrast ±10%. Strong: weak + CLAHE, Gaussian blur, random erasing. No
+      horizontal flip (it moves the heart).
+      Early stopping on a source validation split only — never tune on target labels.
+
+
+Ideas adopted from Shakil et al. (2026)
+Source: M. S. Shakil, M. Z. Hasan, M. J. Zobair, F. Alam, S. Choudhury, "A semi-supervised
+prototypical learning approach for liver fibrosis staging in ultrasound imaging",
+Healthcare Analytics 9 (2026) 100464, doi:10.1016/j.health.2026.100464 (reference 13; full
+notes in the paper analysis). Their task is single-label ultrasound with unlabeled data from
+the same dataset, so every idea below is adapted for multi-label CXR under population
+shift.
+
+
+
+
+                                                                                         Page 15 of 24
+Idea (source: Shakil et al.,   How it changes FAPL               Where          Type
+2026)
+
+EMA momentum rising 0.90       The teacher tracks the            Default        Change
+→ 0.999                        student early, then stabilises    training
+                               (replaces the fixed 0.999)
+
+Sigmoid ramp-up of the         The masked pseudo-label           Loss           Change
+pseudo-label loss weight       loss starts near zero, so early
+                               noisy labels don't steer
+                               training
+
+Thresholds that tighten        Raise the percentile behind       FAPL step 3    Change
+during training (0.70 → 0.85   each class's τᶜ⁺ as training
+in the paper)                  goes on
+
+Labeled-only anchoring of      The RAD-DINO kNN bank             FAPL step 2    Rule, now
+class centres                  holds labeled source images                      explicit
+                               only; pseudo-labeled target
+                               images never enter it
+
+Class-balanced (effective-     Third L_sup option beside         Loss           Ablation
+number) focal loss             ASL and class-weighted BCE:                      row
+                               per-finding binary focal loss
+                               weighted by (1−β)/(1−βⁿ)
+
+Prototype loss / prototype     Multi-label version: CAM-         FAPL variant   Ablation
+gate                           pooled per-finding                               row (E3)
+                               embeddings, a positive and a
+                               negative prototype per class
+                               from labeled source images.
+                               "Nearest prototype agrees"
+                               as a trainable alternative to
+                               the frozen kNN vote
+
+Soft-vote ensemble of the      Average the 3 seeds'              Evaluation     Optional
+best checkpoints               predictions for one ensemble
+                               figure, reported separately
+                               from mean ± std
+
+
+
+
+                                                                                       Page 16 of 24
+ Idea (source: Shakil et al.,   How it changes FAPL            Where             Type
+ 2026)
+
+ Reliability toolkit            Per-finding reliability        Evaluation        Addition
+                                diagrams, MC-dropout           (E6, E9)
+                                entropy (wrong vs right),
+                                decision curve for
+                                pneumothorax, McNemar
+                                test, Grad-CAM IoU beside
+                                the pointing game
+
+ Feature-space checks           Silhouette and UMAP of         Evaluation        Addition
+                                source vs target               (E4)
+                                embeddings; kNN-bank or
+                                prototype drift per round
+
+
+Not adopted, by design:
+
+   Image-level splits: the paper splits by image; this plan splits by patient.
+   Best-fold reporting: this plan reports mean ± std over seeds.
+   Untuned baselines: their ConvNeXt baseline collapsed to MCC 0. Every baseline B0–
+   B6 here gets the same tuning budget.
+   MixUp/CutMix: left out for now, because blended X-rays produce implausible
+   anatomy and mixed multi-label targets.
+
+
+Evaluation protocol and experiments
+The headline number is mean AUROC over the 7 findings on the target test set, reported
+with a 95% bootstrap confidence interval over 3 seeds. Every other metric supports it.
+
+Metrics. Per-class and mean AUROC; mean AUPRC (better for rare classes); sensitivity at
+90% specificity; F1 at the threshold chosen on source validation; expected calibration
+error (ECE). For localization, a pointing-game score of Grad-CAM peaks against VinDr-
+CXR boxes.
+
+Statistics. 1,000-sample patient-level bootstrap for CIs; DeLong test for AUROC
+differences between FAPL and the best baseline; report mean ± std over seeds; McNemar
+test on discordant errors at the operating threshold (Shakil et al., 2026).
+
+
+
+
+                                                                                        Page 17 of 24
+Exp          Question                     Compares                       Output
+
+E1           RQ1: how big is the shift?   B0, B1 on source test vs       Table 1: the
+                                          target test                    AUROC drop per
+                                                                         class
+
+E2           RQ2/RQ3: main result         B0–B7 vs FAPL at               Table 2 + label-
+                                          1/5/10/25/100% labels          efficiency line
+                                                                         chart
+
+E3           Ablation                     FAPL minus kNN vote /          Table 3
+                                          minus anatomy gate / fixed
+                                          vs adaptive thresholds /
+                                          kNN gate vs prototype gate
+                                          / fixed vs ramped EMA and
+                                          loss weight (last two from
+                                          Shakil et al., 2026)
+
+E4           Pseudo-label quality         Precision and recall of        Line chart over
+                                          accepted pseudo-labels vs      rounds
+                                          hidden VinDr labels, per
+                                          round
+
+E5           Robustness                   Train NIH → test CheXpert      Table 4
+                                          and the local test set
+
+E6           Explainability               Grad-CAM pointing game         Figure grid
+                                          and IoU on VinDr boxes (IoU
+                                          per Shakil et al., 2026); 10
+                                          qualitative cases incl.
+                                          failures
+
+E7           Cost                         GPU-hours and peak             Small table — your
+                                          memory per method              compute story
+
+E8           Fairness                     AUROC by sex and age           Appendix table
+(optional)                                band where metadata
+                                          exists
+
+
+
+
+                                                                                        Page 18 of 24
+ Exp            Question                    Compares                      Output
+
+ E9             Reliability: calibration,   Per-finding reliability       Figure + appendix
+                uncertainty, clinical use   diagrams; MC-dropout          table
+                                            entropy on wrong vs right
+                                            predictions; decision curve
+                                            for pneumothorax (from
+                                            Shakil et al., 2026)
+
+
+E4 is the experiment that proves why FAPL works: because VinDr labels are hidden but
+exist, you can measure pseudo-label precision directly — most SSL papers cannot.
+
+
+Novelty and contributions
+The novelty is the setting plus the gate: semi-supervised learning where the unlabeled
+data comes from a different population, with pseudo-labels that must pass a foundation-
+model vote and an anatomy check. Each piece exists separately in the literature; the
+combination, and measuring it on a South/Southeast Asian population, does not.
+
+Contributions to write in the paper (and say in the defense):
+
+ 1. A cross-population SSL benchmark for chest X-rays — labeled public source,
+    unlabeled target from a different population, with a held-out labeled target test set.
+      Released as split files and code so others can reproduce it.
+ 2. FAPL, a pseudo-labelling rule that accepts a label only when the EMA teacher and a
+    frozen RAD-DINO kNN agree under per-class adaptive thresholds, reducing
+    confirmation bias under shift.
+ 3. An anatomy-consistency gate that rejects positive pseudo-labels whose saliency
+    falls outside the lungs — linking explainability directly to training, not just to post-hoc
+    figures.
+ 4. A compute-efficient protocol: cached foundation features make most SSL
+    experiments run in minutes on a single small GPU, with GPU-hours reported for every
+    method.
+ 5. First reported evidence for Bangladeshi patients (once local data is approved): the
+    size of the shift and how much SSL recovers, per finding.
+
+How to say it in one sentence at the defense: “We show that unlabeled X-rays from the
+target population can close most of the cross-population accuracy gap, if pseudo-labels
+are trusted only when a foundation model and lung anatomy agree.”
+
+
+
+                                                                                         Page 19 of 24
+What a Q1 reviewer will check: a clear gap (G1–G3), strong baselines including RAD-DINO
+linear probe and at least two published SSL methods, ablations that isolate each gate,
+external validation on a second dataset, confidence intervals, and public code. Every one
+of those is already in the plan above.
+
+
+Prerequisites
+You need four kinds of preparation; the concept list is what your supervisor and the
+defense panel will probe.
+
+
+Concepts to understand before coding
+    Multi-label classification: sigmoid per class (not softmax), BCE vs asymmetric loss,
+    why accuracy is meaningless here and AUROC/AUPRC are used.
+    Semi-supervised learning: consistency regularization, pseudo-labelling, confirmation
+    bias, EMA teacher (Mean Teacher), weak-to-strong augmentation (FixMatch),
+    threshold choice.
+    Self-supervised / foundation encoders: what DINOv2 learns, linear probing, kNN
+    classification on embeddings.
+    Domain shift: covariate vs label shift, why population and scanner differences matter,
+    basic alignment ideas (CORAL, domain-specific batch norm).
+    Medical-imaging hygiene: patient-level splits and leakage, label noise in NLP-mined
+    labels, shortcut learning (models reading hospital tags instead of lungs).
+    Evaluation: ROC/PR curves, calibration and ECE, bootstrap confidence intervals,
+    DeLong test.
+    Explainability: Grad-CAM and its limits; the pointing game.
+
+
+Tools
+
+ Area                  Tools
+
+ Core                  Python 3.10+, PyTorch, torchvision, timm, NumPy,
+                       pandas, scikit-learn
+
+ Images                pydicom, OpenCV, Pillow, albumentations,
+                       imagehash
+
+
+
+
+                                                                                       Page 20 of 24
+ Area                   Tools
+
+ Medical                TorchXRayVision (lung masks, CXR baselines);
+                        Hugging Face transformers for microsoft/rad-
+                        dino
+
+ Explainability         pytorch-grad-cam
+
+ Experiment tracking    Weights & Biases or MLflow; Git + GitHub; a fixed
+                        random-seed policy
+
+ Writing                Overleaf (journal LaTeX template), Zotero for
+                        references
+
+
+
+Compute you actually need
+    Data prep: CPU + ~150 GB free disk (NIH ~45 GB, CheXpert-small ~11 GB, VinDr
+    DICOMs large; delete DICOMs after PNG conversion).
+    Feature extraction: one pass of RAD-DINO over ~150k images — a few hours on any
+    8–16 GB GPU (Kaggle/Colab free tier works if split into chunks).
+    Track F experiments: CPU or any GPU; minutes per run.
+    Track E final runs: the department GPU; budget roughly 8 configurations × 3 seeds.
+
+
+Admin
+    CheXpert registration and PhysioNet credentialing (VinDr) — start today; approval
+    can take days.
+    Ethics/IRB approval and a data-sharing letter from the hospital before any local image
+    is copied.
+    A radiologist who can label 200–500 local images for the final test set.
+
+
+Risks and mitigations
+The biggest risk is the local hospital data arriving late; the VinDr-CXR proxy target means
+the project never blocks on it.
+
+
+
+
+                                                                                     Page 21 of 24
+ Risk                              Effect                        Mitigation
+
+ Ethics approval or hospital       No Bangladeshi target         Run the full study on VinDr-
+ data delayed                                                    CXR as target; add local data
+                                                                 as an extra test when it
+                                                                 arrives
+
+ No radiologist labels for local   Cannot measure target         Report VinDr target results
+ data                              accuracy locally              as the main claim; local data
+                                                                 only for qualitative and
+                                                                 pseudo-label statistics
+
+ Shortcut learning (model          Inflated, fake results —      Harmonize preprocessing;
+ learns which dataset an           especially if TB comes only   crop borders/text; check a
+ image is from)                    from TB datasets              “which dataset?” classifier on
+                                                                 embeddings; keep TB
+                                                                 optional
+
+ NIH label noise                   Lower ceiling, noisy          ASL loss; report
+                                   pseudo-labels                 CheXpert/VinDr (radiologist)
+                                                                 results alongside
+
+ Rare classes (pneumothorax,       Unstable AUROC                Per-class adaptive
+ nodule)                                                         thresholds; report AUPRC
+                                                                 and CIs
+
+ Department GPU time is            Track E incomplete            Do all search in Track F; Track
+ short                                                           E only for 2–3 final configs
+
+ Scope creep                       Nothing finished              Freeze the 7-label set and
+                                                                 baselines B0–B4 by day 7
+
+
+
+
+Target journals and submission checklist
+Aim first at a strong applied Q1 journal in biomedical computing; keep Medical Image
+Analysis or IEEE TMI as a stretch only if the gain is large. Quartiles shift yearly — confirm
+each on SCImago before submitting.
+
+
+
+
+                                                                                           Page 22 of 24
+ Journal                                        Fit
+
+ Computers in Biology and Medicine              Applied medical DL with solid evaluation;
+ (Elsevier)                                     common home for CXR work
+
+ Biomedical Signal Processing and Control       Accepts imaging classification with method
+ (Elsevier)                                     novelty
+
+ Computerized Medical Imaging and               Imaging-focused, values clinical framing
+ Graphics (Elsevier)
+
+ IEEE Journal of Biomedical and Health          Higher bar; good if E2–E5 are strong
+ Informatics
+
+ Medical Image Analysis / IEEE TMI              Stretch; need clear SOTA margins and broad
+                                                validation
+
+
+Before submission:
+
+   Code and split files public on GitHub (with a README that reproduces Table 2)
+   Data card and ethics statement
+   3 seeds, bootstrap CIs, DeLong tests
+   Ablation table isolating each gate
+   External test on a second dataset
+   Compute table (GPU-hours)
+   Limitations paragraph: NIH label noise, proxy target, no prospective validation
+
+
+References
+ 1. Q. Liu, L. Yu, L. Luo, Q. Dou, P.-A. Heng. Semi-supervised medical image classification
+    with relation-driven self-ensembling model. IEEE TMI 39(11):3429–3440, 2020.
+    doi:10.1109/TMI.2020.2995518
+ 2. F. Liu, Y. Tian, Y. Chen, Y. Liu, V. Belagiannis, G. Carneiro. ACPL: Anti-curriculum
+    pseudo-labelling for semi-supervised medical image classification. CVPR 2022, pp.
+    20697–20706.
+ 3. B. Unnikrishnan, C. Nguyen, S. Balaram, C. Li, C. S. Foo, P. Krishnaswamy. Semi-
+    supervised classification of radiology images with NoTeacher. Medical Image Analysis
+    73:102148, 2021.
+
+
+
+
+                                                                                           Page 23 of 24
+ 4. F. Liu, Y. Tian, F. R. Cordeiro, V. Belagiannis, I. Reid, G. Carneiro. Self-supervised mean
+    teacher for semi-supervised chest X-ray classification. MLMI 2021, LNCS 12966, pp.
+    426–436.
+ 5. A. I. Aviles-Rivero et al. GraphX-NET: Chest X-ray classification under extreme minimal
+    supervision. MICCAI 2019.
+ 6. A. Madani, M. Moradi, A. Karargyris, T. Syeda-Mahmood. Semi-supervised learning
+    with GANs for chest X-ray classification with ability of data domain adaptation. IEEE
+   ISBI 2018, pp. 1038–1042.
+ 7. S. Azizi et al. Big self-supervised models advance medical image classification. ICCV
+    2021, pp. 3478–3488.
+ 8. F. Pérez-García et al. Exploring scalable medical image encoders beyond text
+    supervision (RAD-DINO). Nature Machine Intelligence 7:119–130, 2025.
+ 9. Q. Zhang et al. Judge like a real doctor: Dual teacher sample consistency framework
+    for semi-supervised medical image classification. arXiv:2411.03041, 2024.
+10. A. Musa et al. Analyzing cross-population domain shift in chest X-ray image
+    classification and mitigating the gap with deep supervised domain adaptation.
+    MICCAI 2024; extended as Scientific Reports 15:11383, 2025.
+11. J. Xiao et al. Multi-label chest X-ray image classification with single positive labels.
+    IEEE TMI 43(12):4404–4418, 2024.
+12. PercentMatch: Percentile-based dynamic thresholding for multi-label semi-
+   supervised classification. arXiv:2208.13946, 2022.
+13. M. S. Shakil, M. Z. Hasan, M. J. Zobair, F. Alam, S. Choudhury. A semi-supervised
+    prototypical learning approach for liver fibrosis staging in ultrasound imaging.
+   Healthcare Analytics 9:100464, 2026. doi:10.1016/j.health.2026.100464. Source of the
+   ideas in "Ideas adopted from Shakil et al. (2026)".
+
+
+
+
+                                                                                           Page 24 of 24
+

@@ -1,0 +1,11 @@
+<section id="question" data-transition="fade">
+<p class="eyebrow">The question</p>
+<h2>Can we classify pediatric chest X-rays well when only a few are labeled?</h2>
+<div class="cards">
+<div class="card"><h3>Clinical</h3><p>Pneumonia is a leading cause of death in children under five. Bacterial and viral pneumonia are treated differently, and the X-ray is often the only imaging available.</p></div>
+<div class="card"><h3>Machine learning</h3><p>Expert labels are scarce; unlabeled X-rays are plentiful. Semi-supervised learning uses both, but wrong pseudo-labels can reinforce themselves.</p></div>
+<div class="card"><h3>Evaluation</h3><p>Most Kermany papers test on the official test folder. We check whether that folder gives an honest estimate.</p></div>
+</div>
+<p style="margin-top:40px">Research questions: how much of full supervision do 5–25% of labels recover; do independent checks clean pseudo-labels; how much does the split change the answer?</p>
+<aside>Three angles. Clinically, the useful outputs are: is there pneumonia, and is it more likely bacterial or viral. On the machine learning side, the question is label efficiency. And on evaluation, whether the standard benchmark split can be trusted. That third question turned out to give the strongest finding.</aside>
+</section>

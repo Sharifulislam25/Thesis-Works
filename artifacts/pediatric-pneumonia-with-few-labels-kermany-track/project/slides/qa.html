@@ -1,0 +1,13 @@
+<section id="qa" class="mist" data-transition="fade">
+<p class="eyebrow">Defense preparation</p>
+<h2>Likely examiner questions</h2>
+<table style="font-size:24px">
+<tr><th style="width:36%">Question</th><th>Short answer</th></tr>
+<tr><td>Why is your accuracy lower than published work?</td><td>Patient-disjoint test; the official test folder is far easier to subtype (0.995 vs 0.768 AUROC).</td></tr>
+<tr><td>Did you tune FAPL on the test set?</td><td>No. Settings fixed in advance; the calibrated lung gate uses labeled training images only.</td></tr>
+<tr><td>Is FAPL a failure?</td><td>It ties Mean Teacher on frozen features and falls below supervised with fine-tuning. The kNN gate works; the lung gate does not.</td></tr>
+<tr><td>Could the model use shortcuts?</td><td>Possibly: normals carry a Photoshop profile. AUROC is 0.993 vs 0.979 for normals without it, on only 49 images.</td></tr>
+<tr><td>Can a doctor rely on the subtype output?</td><td>No: AUROC 0.794 and unconfirmed labels. The app labels it weak evidence.</td></tr>
+</table>
+<aside>Keep each answer to one or two sentences, then point to the slide with the evidence. The full defense notes are in the research report.</aside>
+</section>

@@ -1,0 +1,535 @@
+Kermany pediatric pneumonia: thesis
+chapter drafts
+ Nov 16, 2026 · ​Octolock
+
+Draft text for the Kermany track, written to be pasted into the thesis and edited. Numbers
+come from the experiment files in the code package; references are numbered as in the
+research report.
+
+
+Chapter 1 — Introduction
+
+1.1 Motivation
+Pneumonia is a leading infectious cause of death in children under five [3]. Where
+radiologists are scarce, a chest radiograph is often the only imaging available, and reading
+it quickly matters. Bacterial and viral pneumonia are managed differently, so a reader is
+asked two questions at once: is there pneumonia, and what kind?
+
+Deep learning models trained on pediatric chest X-rays report high accuracy for both
+questions [1, 3]. Two practical problems remain. Labels are expensive: each one needs an
+expert reading, and a trustworthy bacterial or viral label needs microbiology as well. And
+published results come almost entirely from one public dataset, often evaluated in ways
+that let the same child appear in training and test data [3].
+
+
+1.2 Problem statement
+This work studies three-class classification of pediatric chest radiographs (normal,
+bacterial pneumonia, viral pneumonia) when only a small fraction of training images are
+labeled and the rest are available without labels. It asks:
+
+ 1. How much of the fully supervised performance can be recovered with 5%, 10% and
+    25% of labels, using unlabeled images through semi-supervised learning?
+ 2. Does filtering pseudo-labels with independent evidence give cleaner pseudo-labels
+    and better models than a confidence threshold alone? The evidence is the agreement
+    of a second, independently trained encoder and the location of the model's attention
+    inside the lungs.
+ 3. How much does the choice of evaluation split change the conclusions?
+
+
+
+
+                                                                                       Page 1 of 13
+1.3 Contributions
+    An audit of the Kermany dataset. Patient IDs recur across the official folders, the
+    official test folder is far easier to subtype than the rest of the data, and normal
+    training images carry a file-level marker that pneumonia images lack. A patient-
+    disjoint protocol is therefore used as the primary evaluation.
+    FAPL, a filtered pseudo-labelling scheme for Mean Teacher with three gates: an
+    adaptive per-class confidence threshold, a kNN vote in a self-supervised chest X-ray
+    encoder, and a Grad-CAM-in-lung check. It is evaluated against supervised, Mean
+    Teacher and confidence-thresholded baselines, with ablations of each gate.
+    A reproducible CPU pipeline built on frozen features, with patient-level bootstrap
+    confidence intervals, calibration and clinically framed operating points.
+    A browser-based decision-support prototype that runs the model locally, shows
+    calibrated probabilities, Grad-CAM and an out-of-distribution warning, and states its
+    own limitations.
+
+
+Chapter 2 — Literature review
+
+2.1 Deep learning for pediatric pneumonia on chest radiographs
+Kermany et al. [1] released the pediatric chest X-ray collection used here alongside a
+retinal OCT dataset. With an ImageNet-pretrained Inception network fine-tuned by
+transfer learning, they reported 92.8% accuracy for pneumonia versus normal and 90.7%
+for bacterial versus viral pneumonia. Later supervised work on the same data raised these
+figures with customised CNNs [6], ensembles of pretrained networks [7], and loss-
+function selection with model ensembles [5]. Yoon and Kang [4] pretrained a masked
+autoencoder on adult chest X-rays and fine-tuned it on Kermany. They reached 93.86%
+three-class accuracy and studied how performance falls as labeled data shrinks, the
+setting closest to this thesis.
+
+Interpretability has received steady attention. Most studies show class activation maps,
+and Yazdani et al. [8] built an inherently interpretable prototype network whose
+prototypes were reviewed by a radiologist. It scored 86% three-class accuracy under five-
+fold cross-validation. On a different pediatric cohort, Li et al. [10] showed that segmenting
+the lungs and neighbouring structures improved a three-class classifier and made its
+Grad-CAM maps more lesion-focused. That result motivates the lung-location gate in this
+work.
+
+
+
+
+                                                                                          Page 2 of 13
+2.2 How reliable are these results?
+A 2025 scoping review of 35 pediatric viral-versus-bacterial studies found that 31 used the
+Kermany dataset. It reported a median three-class accuracy of 91.8% and concluded that
+reliance on one dataset limits generalisability [3]. Two further concerns apply. First, the
+bacterial and viral labels come from the dataset's file names, with no microbiological
+confirmation reported, and radiographic appearances of the two overlap. Rajaraman et al.
+[9] showed that binary normal-versus-subtype classifiers trained on this kind of data
+confidently assign the other subtype to their own disease class. They appear to learn
+general pneumonia cues rather than pathogen-specific ones. Second, few studies
+describe how patients were kept apart between training and test data, and Chapter 3
+shows that the official folders do not guarantee it.
+
+
+2.3 Semi-supervised learning for chest radiographs
+Semi-supervised learning trains on a small labeled set plus a larger unlabeled set. Mean
+Teacher [11] keeps an exponential moving average of the student's weights as a teacher
+and penalises disagreement between them on unlabeled images. Liu et al. [12] extended it
+with a relation-consistency term (SRC-MT) for multi-label chest X-ray classification.
+Pseudo-labelling methods instead train on the model's own confident predictions.
+FixMatch [17] keeps predictions above a fixed confidence on weakly augmented images
+and trains on strongly augmented copies. FreeMatch [18] replaces the fixed threshold
+with self-adaptive, class-wise ones.
+
+The weakness common to these methods is confirmation bias. A confident wrong
+pseudo-label is reinforced, and modern neural networks are often over-confident [19], so
+confidence alone is a weak filter. Using a second, independently trained model as a check
+is one way to break the loop. Self-supervised chest X-ray encoders such as RAD-DINO [15]
+make that practical without extra labels.
+
+
+2.4 Gap
+No study found in this review combines (a) the three-class pediatric task, (b) semi-
+supervised use of unlabeled images, (c) pseudo-label filtering with independent evidence
+and anatomical plausibility, and (d) a patient-disjoint evaluation of the Kermany data. This
+thesis fills that gap.
+
+
+
+
+                                                                                      Page 3 of 13
+Chapter 3 — Dataset
+
+3.1 Source and labels
+The data are the chest X-ray part of Kermany et al. [1, 2]: 5,856 frontal (anterior-posterior)
+radiographs of children aged one to five from Guangzhou Women and Children's Medical
+Center. They were obtained from the official Mendeley Data release (version 2), whose
+SHA-256 checksum was verified, and are distributed under CC BY 4.0. All images are
+JPEG files (5,573 grayscale, 283 RGB) between 384×127 and 2,916×2,713 pixels, median
+1,281×888.
+
+The release has two folders, train (5,232 images: 1,349 normal, 2,538 bacterial, 1,345 viral)
+and test (624 images: 234, 242, 148). Pneumonia images carry their subtype in the file
+name. Normal and pneumonia images follow different naming schemes, which this work
+uses to recover patient identifiers.
+
+
+3.2 Audit
+Three checks were run before any modelling.
+
+ 1. Patient identifiers. 170 patient identifiers occur in both the official training and test
+    folders. Identifier ranges overlap across folders, which suggests one shared
+    numbering, so most of these are probably the same child. The file names alone cannot
+    confirm this.
+ 2. Near-duplicate images. Each image was reduced to a 32×32 thumbnail and compared
+    with every other by Pearson correlation. 34 pairs reached r ≥ 0.98, which was a clear
+    break in the distribution of nearest-neighbour correlations. 33 of them share a patient
+    identifier, and none crosses the official folders. A 64-bit perceptual hash was tried
+    first and rejected: chest radiographs are so alike at that resolution that it linked about
+    200,000 pairs of different children.
+ 3. Label provenance. Subtype labels are taken from file names. No microbiological
+    confirmation is reported with the release, so bacterial and viral labels should be read
+    as the original annotators' radiological judgement.
+
+
+3.3 Evaluation protocols
+Images were grouped by patient identifier, and near-duplicates were merged into the
+same group, giving 3,117 groups. Two protocols were built from these groups.
+
+
+
+
+                                                                                          Page 4 of 13
+    Patient-disjoint (primary). All 5,856 images were split by group, stratified by label,
+    into training (4,183), validation (697) and test (976) sets with no group in more than
+    one set.
+    Official. The official test folder (624) was kept as the test set and 10% of the official
+    training groups (523 images) were held out for validation. In this protocol 146 groups
+    have images in both training and test.
+
+For the semi-supervised experiments, 5%, 10% and 25% of training groups were marked
+labeled, separately for each of three random seeds and stratified by class. The remaining
+training images were used without their labels.
+
+
+Chapter 4 — Methodology
+
+4.1 Image representation
+Each radiograph was converted to grayscale, resized to 256×256 and then to 224×224.
+Features were taken from a DenseNet-121 [16] pretrained on seven public adult chest X-
+ray collections, none of which is Kermany (torchxrayvision densenet121-res224-all
+[14]). The backbone was frozen. For every image we stored the rectified 1024×7×7 output
+of the last dense block for the clean view, and pooled 1,024-dimensional vectors for the
+clean view, one weakly augmented view and one strongly augmented view. A second
+encoder, RAD-DINO [15], a ViT-B/14 trained by self-supervision on chest radiographs, gave
+a 768-dimensional embedding of the clean view. Freezing the backbone makes every
+experiment run in minutes on a CPU. End-to-end fine-tuning is provided as a separate
+GPU pipeline.
+
+
+4.2 Classifier and training
+All methods share one head: dropout (p = 0.3), a 1024→256 linear layer with ReLU,
+dropout, and a 256→3 linear layer. Labeled images use class-weighted cross-entropy, with
+weights inversely proportional to class frequency in the labeled set. Each step draws one
+of the three cached views per image as augmentation.
+
+    Supervised: labeled images only.
+    Mean Teacher [11]: a teacher whose weights are an exponential moving average
+    (decay 0.99) of the student's. A mean-squared consistency loss runs between the
+    teacher's softmax on the clean view and the student's softmax on a weak or strong
+    view of each unlabeled image. Its weight rises to 10 along a sigmoid ramp over 10
+    epochs.
+
+
+
+                                                                                         Page 5 of 13
+    Mean Teacher with pseudo-labels: additionally, unlabeled images where the
+    teacher's confidence is at least 0.95 contribute cross-entropy on the student's strong
+    view, as in FixMatch [17].
+    FAPL: as above, but a pseudo-label is used only when all three gates in 4.3 accept it.
+
+All runs used AdamW (learning rate 10⁻³, weight decay 10⁻⁴, cosine decay) for 40 epochs.
+Batches held 64 labeled and 128 unlabeled images. The checkpoint with the highest
+validation macro AUROC was kept, which is the teacher for every semi-supervised
+method. Hyperparameters were fixed in advance and never tuned on test data.
+
+
+4.3 FAPL gates
+Pseudo-labels are recomputed from the teacher every five epochs after a five-epoch
+warm-up. For an unlabeled image with teacher prediction ŷ and confidence c:
+
+ 1. Adaptive confidence. Each class keeps a threshold τŷ, updated at every refresh as
+    0.7·τŷ + 0.3·(mean teacher confidence on images currently assigned to ŷ) and
+    clamped to [0.80, 0.99], following FreeMatch [18]. The gate passes if c ≥ τŷ.
+ 2. Independent agreement. The 10 labeled training images nearest in centred, L2-
+    normalised RAD-DINO space vote. The gate passes if ŷ wins with at least 60% of the
+    votes.
+ 3. Anatomical plausibility. For ŷ = bacterial or viral, a Grad-CAM map [13] for ŷ is
+    computed on the 7×7 feature map. Because the head is an MLP on pooled features,
+    the gradient with respect to the pooled vector has a closed form, and the map is
+    computed for all unlabeled images in one pass. The map is upsampled to 56×56, and
+    the gate passes if at least 60% of its mass falls inside a lung atlas. The atlas is the
+    mean of 240 class-stratified lung masks from a pretrained PSPNet, thresholded at 0.5;
+    its mean Dice against the individual masks is 0.83. Normal predictions skip this gate.
+
+The ablations remove gate 2, remove gate 3, or replace gate 1 with a fixed 0.95 threshold.
+Because the true labels of the unlabeled images are known, but never used in training, the
+precision and coverage of every gate can be measured directly.
+
+
+4.4 Evaluation
+The test-set metrics are:
+
+    accuracy, balanced accuracy and macro F1;
+    one-vs-rest AUROC per class, and their macro average;
+
+
+
+
+                                                                                        Page 6 of 13
+    two clinically framed AUROCs: pneumonia versus normal, scored by 1 − P(normal), and
+    bacterial versus viral among true pneumonia cases, scored by P(bacterial) /
+    (P(bacterial) + P(viral));
+    per-class sensitivity and specificity;
+    expected calibration error (15 bins).
+
+Methods are compared as mean ± standard deviation over three seeds, which change
+both the labeled subset and the initialisation.
+
+For the deployable model, 95% confidence intervals come from a cluster bootstrap that
+resamples patient groups (1,000 resamples). Probabilities are calibrated by temperature
+scaling on the validation set [19]. Two operating thresholds on P(pneumonia) are chosen
+on validation only: a screening threshold, the highest one that keeps validation sensitivity
+at or above 95%, and a balanced threshold that maximises Youden's index.
+
+
+4.5 Fine-tuning experiment
+To test whether the conclusions hold when the network itself learns, the experiment was
+repeated with part of the backbone trainable. The backbone was frozen up to the eighth
+dense layer of its last block, and that output (768×7×7) was cached once for a clean and a
+strongly augmented view. The remaining eight dense layers, the final normalisation and
+the classifier were trained: 2.2 M of the backbone’s 7.0 M parameters.
+
+Training used AdamW with a one-cycle schedule (peak learning rate 3×10⁻⁴ for the
+backbone layers and 10⁻³ for the head) and batches of 32. There were 250 steps at 10%
+labels and 520 at 100%; all other settings were as in 4.2–4.3, including the calibrated lung
+gate. Each method ran at 10% labels with two seeds, and the supervised model also ran
+with all labels. The checkpoint with the best validation macro AUROC was kept. With a
+GPU the same code fine-tunes the whole network with on-the-fly augmentation and per-
+image lung masks; that configuration was not run.
+
+
+Chapter 5 — Results
+
+5.1 Label efficiency
+Table 5.1 reports macro AUROC on the patient-disjoint test set. With 5% of labels (211
+images), the supervised head reached 0.866. Mean Teacher raised this to 0.879, and it
+beat the supervised head in all three seeds at every label fraction: by 0.014 at 5%, 0.013 at
+10% and 0.003 at 25%. The same pattern held for macro F1 (0.723 to 0.731 at 5%, 0.734 to
+
+
+
+
+                                                                                        Page 7 of 13
+0.758 at 10%) and for bacterial-versus-viral AUROC (0.717 to 0.733 at 5%, 0.730 to 0.757 at
+10%). Mean Teacher with 10% of labels (0.889) closed about 40% of the gap between the
+10% supervised head (0.876) and the fully supervised one (0.907).
+
+Table 5.1. Macro AUROC, patient-disjoint test set (976 images), mean ± SD over three
+seeds.
+
+
+Labels Supervised       Mean Teacher MT + pseudo-labels FAPL (pre-specified) FAPL (calibrated)
+
+5%      0.866 ± 0.007   0.879 ± 0.011     0.879 ± 0.012         0.879 ± 0.012          0.879 ± 0.012
+
+10%     0.876 ± 0.004   0.889 ± 0.004     0.888 ± 0.004         0.888 ± 0.004          0.887 ± 0.004
+
+25%     0.888 ± 0.001   0.891 ± 0.003     0.889 ± 0.002         0.890 ± 0.003          0.890 ± 0.003
+
+100%    0.907 ± 0.000 —                   —                     —                      —
+
+
+None of the pseudo-labelling variants improved on Mean Teacher. For the two FAPL
+versions the average difference from it ranged from −0.0013 to −0.0002 AUROC, and
+FAPL was better than Mean Teacher in at most one of three seeds at any fraction.
+
+
+5.2 Pseudo-label gates
+Because the unlabeled images' labels are known but never used for training, each gate
+can be scored directly (Table 5.2). The adaptive threshold accepted about twice as many
+images as a fixed 0.95 threshold, at lower precision (87% vs 94% at 5% labels). The RAD-
+DINO kNN gate was the only filter that added information. Among images passing the
+adaptive threshold it raised precision by 2–3 points at every fraction (87.1→90.1%,
+90.3→92.3% and 92.4→94.2% at 5, 10 and 25%) while keeping both pneumonia classes.
+
+The lung gate did not distinguish correct from incorrect pseudo-labels. The AUROC of the
+in-lung Grad-CAM fraction for correctness was 0.46–0.50 across settings, where 0.5 is
+chance. At the pre-specified threshold of 0.6 it removed almost all pneumonia pseudo-
+labels: 1 bacterial and 8 viral survived at 5% labels, against 175 and 46 under plain
+confidence thresholding. Calibrating the threshold on labeled data restored them, but
+only by letting nearly everything through. FAPL with the calibrated gate kept 44.9% of
+unlabeled images, close to the 49.1% kept with no lung gate at all.
+
+Table 5.2. Pseudo-labels at the last refresh, patient split, mean of three seeds.
+
+
+Labels Method                           Kept    Precision Bacterial / viral kept Lung-gate AUROC
+
+5%      MT + pseudo-labels (0.95) 24.1%         94.2%     175 / 46              —
+
+5%      FAPL (pre-specified)            22.6%   95.8%     1/8                   0.46
+
+
+
+                                                                                                       Page 8 of 13
+Labels Method                     Kept     Precision Bacterial / viral kept Lung-gate AUROC
+
+5%       FAPL (calibrated)        44.9% 90.1%        706 / 184           0.47
+
+5%       FAPL without lung gate   49.1%    89.9%     843 / 216           —
+
+10%      MT + pseudo-labels (0.95) 19.5%   96.9%     27 / 3              —
+
+10%      FAPL (pre-specified)     22.8%    96.7%     0/3                 0.48
+
+10%      FAPL (calibrated)        38.3%    92.3%     431 / 159           0.48
+
+
+
+5.3 Deployable model
+The supervised head trained on all labeled training images reached:
+
+     pneumonia versus normal AUROC 0.990 (95% CI 0.984–0.995);
+     bacterial versus viral AUROC 0.794 (0.739–0.847);
+     three-class macro AUROC 0.907 (0.885–0.928) and accuracy 76.1% (72.1–79.7%).
+
+Sensitivity was 94.7% for normal, 71.3% for bacterial and 65.3% for viral pneumonia, and
+only 35 of 712 pneumonia images were called normal.
+
+At the screening threshold (P(pneumonia) ≥ 0.32, chosen for ≥ 99% validation
+sensitivity), test sensitivity was 98.5% (97.5–99.3%) and specificity 93.2% (89.8–96.1%).
+At the balanced threshold (0.47, maximum Youden index) they were 96.8% and 94.3%.
+Expected calibration error was 0.034 before and 0.040 after temperature scaling.
+
+
+5.4 Effect of the evaluation protocol
+On Kermany's official split, every method scored about 0.05 macro AUROC higher than on
+the patient-disjoint split (fully supervised: 0.955 vs 0.907), and the ranking of methods
+was unchanged. The difference came entirely from the bacterial-versus-viral task (0.942
+vs 0.793). Pneumonia versus normal was in fact lower on the official split (0.971 vs 0.990).
+
+Two analyses located the cause. First, on the official split, test pneumonia images whose
+patient identifier also occurs in training were harder to subtype (AUROC 0.928, 277
+images) than those whose identifier does not (0.977, 113 images), so identifier overlap
+does not inflate the score. Second, the patient-split model, which saw none of these
+patients, subtyped test images that came from the official test folder almost perfectly
+(AUROC 0.995, 110 images) but those from the official training folder far less well (0.768,
+866 images). The official test folder is therefore an unusually easy subset for the subtype
+task.
+
+
+
+
+                                                                                              Page 9 of 13
+5.5 File-level differences between classes
+All 1,349 normal images in the official training folder carry an embedded Photoshop ICC
+colour profile; none of the 4,273 pneumonia images and none of the 234 official-test
+normals do. Mean pixel intensity (119–124 of 255) and JPEG quantisation tables were
+similar across groups. On the patient-split test set the model separated pneumonia from
+profile-carrying normals with AUROC 0.993, against 0.979 for normals without the profile
+(49 images).
+
+
+5.6 Fine-tuning
+Partial fine-tuning was worse than training a classifier on frozen features in every setting
+(Table 5.3). Semi-supervised fine-tuning was worse than supervised fine-tuning in both
+seeds: Mean Teacher by 0.023 macro AUROC on average (−0.029 and −0.017) and FAPL by
+0.019 (−0.023 and −0.015). FAPL was 0.004 better than Mean Teacher.
+
+Table 5.3. Macro AUROC, patient-disjoint test set; frozen values are means over the same
+seeds.
+
+
+ Setting                    Frozen features   Partial fine-tuning
+
+ Supervised, 10% labels     0.874             0.851
+
+ Mean Teacher, 10%          0.888             0.828
+
+ FAPL (calibrated), 10%     0.887             0.832
+
+ Supervised, 100% labels    0.907             0.873 (95% CI 0.852–0.892)
+
+
+The drop came from the viral class. Supervised fine-tuning recognised 38% and 2% of
+viral test images in its two seeds; Mean Teacher recognised 10% and 0%, and FAPL 0.4%
+and 0%. FAPL’s gates kept no viral pseudo-label at any refresh. Bacterial pseudo-labels
+were admitted from the third refresh onwards, so pseudo-labelling reinforced the
+bacterial class.
+
+The gates behaved as with frozen features. The kNN gate raised pseudo-label precision at
+every refresh, for example from 83.6% to 90.2% (seed 0) and from 73.1% to 88.1% (seed 1)
+at step 200. The lung gate’s AUROC for correctness was 0.49–0.69. On the fine-tuned
+100% model’s test predictions, the in-lung Grad-CAM fraction did not separate correct
+from incorrect pneumonia calls (AUROC 0.517).
+
+
+
+
+                                                                                       Page 10 of 13
+Validation AUROC of the 100% run flattened after step 250 (0.8895 to 0.8896), so the gap
+to frozen features is not simply a matter of training longer.
+
+
+Chapter 6 — Discussion, limitations and conclusion
+
+6.1 What the results mean
+Consistency is what helps. With few labels, using unlabeled images through Mean
+Teacher gave a small, reliable gain: about 0.013 macro AUROC at 5–10% labels, seen in
+every seed. With a frozen backbone the only thing being learned is a small head. The
+consistency loss mainly smooths that head's decision boundary around the unlabeled
+images, and pseudo-labels add little the consistency term has not already given. This fits
+the gain shrinking as labels grow (0.003 at 25%).
+
+With fine-tuning, consistency stops helping. When the last dense layers were trained
+(Section 5.6), Mean Teacher and FAPL fell below supervised training, because the viral
+class collapsed. Consistency targets from a teacher that rarely predicts viral pull the
+student the same way, and no viral pseudo-label ever passed FAPL’s gates. Semi-
+supervised methods on an imbalanced, hard minority class therefore need explicit class
+balance, such as per-class pseudo-label quotas or distribution alignment, before their
+gains can be expected. The gain seen with frozen features likely reflects regularisation of
+a small head more than learning from the unlabeled images.
+
+Filtering pseudo-labels raised precision but not accuracy. The kNN gate did what it was
+designed to do: an encoder trained differently from the classifier vetoed some confident
+mistakes and raised precision by 2–3 points. That did not reach the test metrics, for two
+reasons. The errors that matter are bacterial–viral confusions, and the teacher and RAD-
+DINO appear to share them. And the kept pseudo-labels are dominated by easy normal
+images, from which the head learns little.
+
+The lung gate failed for a measurable reason. Grad-CAM at 7×7 on a frozen network is too
+coarse to say whether evidence lies in the lung. For normal images the attention sits on
+the heart and mediastinum, and for pneumonia it spills outside the lung fields. A fixed
+threshold therefore filtered on class rather than correctness, removing pneumonia
+pseudo-labels wholesale. This is a negative result worth reporting. Anatomical plausibility
+checks need finer attribution, or a backbone trained to look at the lungs, before they can
+act as a filter.
+
+
+
+
+                                                                                     Page 11 of 13
+Evaluation choices dominate. The gap between Kermany's official split and a patient-
+disjoint split (about 0.05 macro AUROC, and 0.15 for bacterial versus viral) is several times
+larger than any difference between learning methods. Patient-identifier overlap was not
+the cause. The official test folder is simply far easier to subtype, perhaps because it was
+more carefully selected or graded. The dataset release says nothing on this, so it remains
+a hypothesis. Combined with the Photoshop colour profile found only on training-folder
+normals, this suggests that high published accuracies on Kermany [3] should be read with
+caution, especially for the bacterial-versus-viral distinction.
+
+
+6.2 Limitations
+    Fine-tuning was partial (the last 8 dense layers) and short (250–520 steps on a CPU),
+    with settings carried over from the frozen-feature study. Full fine-tuning on a GPU
+    with tuned settings and class-balanced pseudo-labels was not run, and could change
+    the semi-supervised result.
+    The lung gate used a population atlas (mean Dice 0.83 against individual masks)
+    instead of per-image masks.
+    Subtype labels have no microbiological confirmation, so part of the measured subtype
+    error may be label noise.
+    All data come from one hospital and children aged one to five, with no external test
+    set.
+    Several analyses in 5.4 and 5.5 rest on small subgroups (49–113 images) and should be
+    read as directional.
+    Hyperparameters were fixed and not tuned for any method. This keeps the
+    comparison fair but may understate all semi-supervised methods.
+
+
+6.3 Conclusion
+On a patient-disjoint split of the Kermany pediatric chest X-ray data, a frozen chest-X-ray
+DenseNet with a small head detects pneumonia almost perfectly (AUROC 0.990) but
+separates bacterial from viral pneumonia only moderately (0.794). With 5–10% of labels
+and frozen features, Mean Teacher recovers a consistent part of the gap to full
+supervision. When part of the network is fine-tuned, however, both Mean Teacher and
+FAPL fall below supervised training because the viral class collapses. Gating pseudo-
+labels by independent kNN agreement improves their precision but not the final model,
+and gating by Grad-CAM location inside the lungs does not work at this resolution. The
+strongest finding concerns evaluation: the official test folder is much easier than the rest
+
+
+
+
+                                                                                       Page 12 of 13
+of the data, so patient-disjoint evaluation, together with checks for file-level shortcuts,
+should be the default for this dataset. The model and its limitations are packaged as a
+browser-based decision-support prototype for further evaluation with clinicians.
+
+
+
+
+                                                                                        Page 13 of 13
+

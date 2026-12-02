@@ -1,0 +1,11 @@
+<section id="deployed" data-transition="fade">
+<p class="eyebrow">Deployment</p>
+<h2>Flagging pneumonia: two thresholds</h2>
+<img src="/_blob/8be4cadd8b186b9a20d27b67eb1abbc9" alt="Confusion matrix, one-vs-rest ROC curves and the pneumonia-vs-normal and bacterial-vs-viral ROC curves of the deployable model on the test set, with the two thresholds marked." style="width:1411px;height:430px;object-fit:contain">
+<table style="margin-top:24px">
+<tr><th style="width:22%">Mode</th><th>Flag if P(pneumonia) ≥</th><th>Test sensitivity</th><th>Test specificity</th></tr>
+<tr><td>Screening</td><td>0.32</td><td>98.5% (97.5–99.3)</td><td>93.2% (89.8–96.1)</td></tr>
+<tr><td>Balanced</td><td>0.47</td><td>96.8% (95.3–98.1)</td><td>94.3% (91.3–96.7)</td></tr>
+</table>
+<aside>Most errors are bacterial and viral swapped; only 35 of 712 pneumonia images were called normal. The screening threshold targets 99 percent sensitivity on validation, the balanced one maximises Youden’s index. Temperature scaling did not improve calibration on test: expected calibration error went from 0.034 to 0.040. I report that rather than hide it.</aside>
+</section>

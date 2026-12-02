@@ -1,0 +1,760 @@
+Literature Review — Semi-Supervised
+Pneumonia Detection on RSNA and Similar
+CXR Datasets (2024–2026)
+ Nov 22, 2026 · ​Octolock
+
+
+
+Scope and search
+As of 22 Nov 2026, no 2024–2026 peer-reviewed journal paper trains a classic semi-
+supervised method (Mean Teacher, pseudo-labelling, FixMatch, MixMatch) on labelled
+plus unlabelled RSNA Pneumonia images. Semi-supervised pneumonia work in this
+window uses the Kermany paediatric set, CheXpert/BRAX, COVID-era mixtures or
+ChestX-ray14; RSNA appears as a benchmark for self-supervised foundation models,
+domain adaptation and detection.
+
+Review questions
+
+ 1. Which semi-supervised methods were published in 2024–2026 for pneumonia or
+    chest X-ray (CXR) classification and detection, and on which datasets?
+ 2. Which 2024–2026 studies used RSNA Pneumonia, and how did they use unlabelled
+    data?
+ 3. How comparable and trustworthy are the reported numbers (splits, leakage,
+    metrics)?
+ 4. What gap is left for the thesis method (FAPL: EMA teacher pseudo-labels gated by a
+    RAD-DINO kNN vote and a lung-mask Grad-CAM check)?
+
+Inclusion: published 2024–2026 (online-first counted); CXR (CT only as method context);
+pneumonia, opacity, COVID-19 pneumonia, or multi-label CXR that includes
+pneumonia/consolidation; uses unlabelled images in training (semi-supervised, pseudo-
+labelling, teacher–student, domain adaptation) or uses RSNA Pneumonia directly.
+Exclusion: CT-only segmentation as primary evidence; theses and non-indexed preprints
+(cited only as context, marked).
+
+Sources searched: this round (22 Nov 2026) PubMed (two queries, 2024–2026: 5 and 11
+hits), web search (10 queries), and Crossref/MDPI/publisher pages to confirm venues.
+Earlier project rounds (17–22 Nov) added Europe PMC full text (107 articles, 20 full texts),
+
+
+
+
+                                                                                       Page 1 of 18
+Consensus, PubMed and Crossref; those produced the RSNA sheet (28 journal papers)
+and the semi-supervised sheet (30 papers). IEEE Xplore and Scopus were not queried
+directly, so IEEE-only papers may be missing.
+
+Method studies outside the window (SRC-MT 2020, NoTeacher 2021, S²MTS² 2021, ACPL
+2022, PEFAT 2023) are kept only as baselines, because 2024–2026 papers still compare
+against them.
+
+
+Method families
+Almost every 2024–2026 CXR paper builds on one of four families; most recent work
+combines a teacher–student backbone with a smarter filter on which unlabelled
+predictions to trust.
+
+
+ Family           Core idea       Canonical method        Typical CXR     2024–2026
+                                                          failure mode    descendants
+
+ Consistency /    Student         Mean Teacher            Teacher         SCMT (TETCI
+ teacher–         matches an      (Tarvainen & Valpola    confirms its    2025), FCAT
+ student          EMA             2017)                   own errors;     (CMIG 2026),
+                  teacher's                               little gain     CLCP-MT
+                  prediction on                           when the        (Entropy
+                  a perturbed                             task is         2025),
+                  view                                    already easy    Alshanketi
+                                                                          (JIIM 2025)
+
+ Pseudo-          Hard labels     FixMatch (Sohn 2020);   Fixed           ML-
+ labelling with   from a weak     FlexMatch/FreeMatch     threshold       FixMatch+DA
+ confidence       view train a    add per-class           starves         (CVPRW
+ threshold        strong view,    thresholds              minority        2024), CARD
+                  only above a                            classes (e.g.   (MBEC 2026),
+                  threshold                               viral           MPC (TMI
+                                                          pneumonia)      2024), CE-
+                                                                          Cascade (Sci
+                                                                          Rep 2026)
+
+
+
+
+                                                                                    Page 2 of 18
+ Family           Core idea        Canonical method         Typical CXR      2024–2026
+                                                            failure mode     descendants
+
+ Relation /       Consistency      SRC-MT (TMI 2020)        Prototypes       SCMT relative-
+ prototype        on sample-                                drift if built   similarity loss;
+                  to-sample                                 from noisy       Shakil 2026
+                  relations or                              pseudo-          labelled-only
+                  class                                     labels           prototypes
+                  prototypes,
+                  not single
+                  predictions
+
+ Self-            Learn            SimCLR/MoCo,             Not SSL in       RAD-DINO
+ supervised       features from    DINOv2, MAE              the strict       (Nat Mach
+ pre-training     unlabelled                                sense; gains     Intell 2025),
+ (complement)     images first,                             shrink when      EVA-X (npj
+                  then fine-                                a strong CXR     Digit Med
+                  tune on few                               foundation       2025), MAE
+                  labels                                    model is         paediatric (Sci
+                                                            used             Rep 2024)
+
+
+Two cross-cutting themes matter for this thesis. Distribution mismatch: most methods
+assume the unlabelled pool has the same classes and distribution as the labelled set;
+Calderon-Ramirez et al. (2022) showed accuracy drops of about 30% when this fails, and
+RSSL (Hang et al. 2025) re-weights out-of-distribution unlabelled samples. Reliability
+gating: recent papers replace one global threshold with class-adaptive thresholds (CLCP-
+MT, CARD), dual teachers (SCMT) or external checks; FAPL's frozen-feature kNN vote and
+anatomical (lung-mask) check belong to this last group.
+
+
+Datasets
+RSNA Pneumonia is the only large public adult set with radiologist-adjudicated opacity
+labels and boxes, which is why it suits semi-supervised work; the paediatric Kermany set
+dominates the SSL literature even though it is small and easy.
+
+
+
+
+                                                                                        Page 3 of 18
+Dataset        Images /           Population     Labels               Used for SSL in     Pitfalls for SSL
+               patients                                               2024–2026           studies
+
+RSNA           26,684 Kaggle      Adult, US      Lung Opacity /       No direct journal   Kaggle
+Pneumonia      stage-2 train      (NIH           Normal / No          SSL; used by        patientId is per
+(2018)         images (30,000     subset), AP    Lung Opacity–        foundation-         image, so
+               in the             + PA           Not Normal;          model, domain-      random splits
+               adjudicated                       11,390 boxes;        adaptation and      leak patients;
+               release) from                     triple-read          detection papers    view (AP/PA)
+               12,274 NIH                        subset, Fleiss κ ≈                       and follow-up
+               patients                          0.50                                     count are
+                                                                                          shortcuts; “Not
+                                                                                          Normal” holds
+                                                                                          missed
+                                                                                          opacities, so it
+                                                                                          is a mismatched
+                                                                                          unlabelled pool
+
+Kermany /      5,856 images       Children 1–5   Normal /             Most common:        Official test
+Guangzhou                         y, one         bacterial / viral    SCMT, FCAT,         folder differs
+(Chest X-ray                      centre                              Alshanketi, CE-     from train; tiny
+Pneumonia)                                                            Cascade, Yu & Pei   official
+                                                                      (target)            validation (16
+                                                                                          images); near-
+                                                                                          ceiling accuracy
+                                                                                          hides SSL gains
+
+NIH ChestX-    112,120 images /   Adult, US      14 NLP-mined         Standard multi-     NLP label noise;
+ray14          30,805 patients                   findings incl.       label SSL           RSNA images
+                                                 pneumonia,           benchmark           are a subset, so
+                                                 consolidation        (SRC-MT, CLCP-      pre-training on
+                                                                      MT, ACPL,           it leaks into
+                                                                      PEFAT)              RSNA tests
+
+CheXpert       224,316 images     Adult, US      14 report-           ML-FixMatch+DA      Uncertain labels
+               / 65,240                          derived labels       (2024), MPC         must be
+               patients                          with “uncertain”     (2024),             mapped; class
+                                                                      Alshanketi          imbalance
+                                                                      (unlabelled pool)   breaks plain
+                                                                                          FixMatch
+
+VinDr-CXR      18,000 images      Adult,         Radiologist          Target domain for   Different label
+                                  Vietnam        labels + boxes       RSNA→VinDr          set; needs
+                                                                      adaptation (Yao     harmonising
+                                                                      2024); semi-        with RSNA
+                                                                      supervised          “opacity”
+                                                                      detection (D2R-
+                                                                      Net 2026)
+
+
+
+
+                                                                                                      Page 4 of 18
+Dataset             Images /         Population     Labels              Used for SSL in       Pitfalls for SSL
+                    patients                                            2024–2026             studies
+
+COVID-era           Varies           Mixed, often   COVID-19 /          Many low-tier         Include RSNA
+mixtures                             scraped        pneumonia /         SSL papers            and Kermany
+(COVIDx,                                            normal                                    images, so
+COVID-19                                                                                      source = label
+Radiography                                                                                   shortcut;
+DB)                                                                                           excluded from
+                                                                                              this review's
+                                                                                              core
+
+
+For this thesis, two RSNA properties are central: the unlabelled “Not Normal” pool is not
+class-matched (about 30% are likely opacities by panel standard), and the supervised
+task is already easy at full labels (project baseline test AUROC 0.987), so any SSL benefit
+must be shown at 1–10% labels.
+
+
+Semi-supervised studies, 2024–2026
+Seventeen 2024–2026 studies use unlabelled images in training (15 on CXR, plus RSSL and
+Shakil as method sources); only one (Yu & Pei 2024) touches RSNA, and there RSNA is the
+labelled source, not the unlabelled pool. Pneumonia-specific SSL papers all train on
+Kermany or mixed paediatric/COVID data. Numbers are as reported; “NR” = not reported
+in what could be read.
+
+
+Study (venue)            Data            Labels        Method              Key result as        Quality notes
+                                                                           reported
+
+Mahin et al. 2026        Pneumonia +     NR            Interpretable,      NR                   Same scope
+(IEEE Access)            multi-disease                 uncertainty-                             as the thesis;
+                         CXR (NR)                      aware SSL                                full text not
+                                                       strategies                               reachable
+                                                                                                here — read
+                                                                                                first
+
+Wang & Ding 2026         Frontal +       NR            Curriculum          Macro-AUROC          Dynamic
+(Med Biol Eng            lateral CXR +                 pseudo-labels       75.9% (77.0%         thresholds,
+Comput) — CARD           clinical text                 with dynamic        with text), +1.1     close to
+                                                       per-label           pp over STiL         FAPL's per-
+                                                       thresholds and                           class gate
+                                                       prediction
+                                                       persistence
+
+
+
+
+                                                                                                          Page 5 of 18
+Study (venue)             Data             Labels      Method              Key result as    Quality notes
+                                                                           reported
+
+Zhong et al. 2026         ChestX-ray14,    Low-label   Co-training +       Beats SOTA       Multi-label
+(Med Biol Eng             CheXpert         regimes     label-correlation   (numbers NR in   pseudo-label
+Comput) — LabCora                                      pseudo-label        abstract)        correction
+                                                       correction
+
+Shiyan et al. 2026        Balanced         NR          Teacher–            “Competitive”    Pneumonia
+(Comput Med               pneumonia                    student, multi-     (numbers NR in   only as one of
+Imaging Graph) —          CXR (likely                  scale feature       abstract)        three test
+FCAT                      Kermany) +                   consistency,                         beds
+                          histology +                  bidirectional
+                          skin                         adversarial
+                                                       perturbation,
+                                                       entropy-ranked
+                                                       hard samples
+
+Muthukumaraswamy          4,578 “paired”   NR          ResNet features     Accuracy         Claims
+et al. 2026 (Sci Rep) —   X-ray + CT                   + deep cascade      98.86%           patient-level
+CE-Cascade                from two                     forest; pseudo-                      X-ray–CT
+                          Kaggle sets; 5               labels at                            pairing, but
+                          classes incl.                confidence ≥                         the cited
+                          fungal                       0.90                                 public sets
+                                                                                            have no
+                                                                                            shared
+                                                                                            patients and
+                                                                                            Kermany has
+                                                                                            no fungal
+                                                                                            class;
+                                                                                            comparison
+                                                                                            table lists
+                                                                                            other papers,
+                                                                                            not an own
+                                                                                            supervised
+                                                                                            baseline
+
+Yang et al. 2025          ChestX-ray14     2–20%       Mean Teacher +      20%: 70.81 vs    DenseNet-
+(Entropy) — CLCP-         (+ ISIC 2018)                labelled-only       SRC-MT 69.45,    169; 70/10/20
+MT                                                     contrastive         MT 68.72,        patient-wise
+                                                       learning + class-   supervised       split; its SRC-
+                                                       adaptive            68.17 mean       MT re-run
+                                                       thresholds (rise    AUC; 2%: 60.46   (69.45) is far
+                                                       over ramp-up,       vs MT 59.50      below SRC-
+                                                       raised by class                      MT's own
+                                                       rarity) + entropy                    79.23
+                                                       weighting
+
+
+
+
+                                                                                                      Page 6 of 18
+Study (venue)            Data            Labels        Method             Key result as     Quality notes
+                                                                          reported
+
+Hang et al. 2025 (IEEE   General         Low-label     Reliability-       See paper         Not CXR-
+TETCI) — RSSL            medical                       weighted use of                      specific; the
+                         benchmarks                    out-of-                              closest
+                                                       distribution                         answer to
+                                                       unlabelled data                      RSNA's
+                                                                                            mismatched
+                                                                                            “Not Normal”
+                                                                                            pool
+
+Zhang Q. et al. 2025     Kermany 3-      20%           Dual teachers:     AUC 97.74 vs      CvT-13;
+(IEEE TETCI              class (5,856)                 Mean Teacher +     ACPL 96.77,       image-level
+9(5):3364–3375) — DT-                                  relative-          SRC-MT 96.99,     90/7/3 split;
+SC/SCMT                                                similarity         MT 96.56,         baseline AUC
+                                                       consistency to     supervised        differs across
+                                                       related samples,   95.33; accuracy   its own tables
+                                                       plus contrastive   90.58 vs 87.66    (95.33–96.46)
+                                                       branch
+
+Alshanketi et al. 2025   Kermany,        CheXpert      Mean Teacher vs    SSL “promising” Only 2024–
+(J Imaging Inform        BRAX,           unlabelled    supervised;        (numbers NR in 2026 journal
+Med 38:2021–2040)        CheXpert        pneumonia     imbalance          abstract)       paper running
+                                         cases         handling;                          Mean Teacher
+                                                       zero/few-shot                      for adult
+                                                       across countries                   pneumonia
+                                                                                          CXR
+
+Sun et al. 2025 (IEEE    Two public      Box subset    Semi-supervised    Beats detection Template for
+TMI) — CoE-DG            CXR sets        + report-     detection;         and report      semi-
+                                         only images   teacher pseudo-    baselines       supervised
+                                                       boxes refined by                   opacity boxes
+                                                       a report
+                                                       generator; self-
+                                                       adaptive NMS
+
+Xiao et al. 2024 (IEEE   CheXpert,       One           Weak-to-strong     Beats SPML        Weak
+TMI) — MPC               MIMIC-CXR       positive      pseudo-label       baselines         supervision,
+                                         label per     consistency at                       but FixMatch-
+                                         image         image, feature                       style
+                                                       and batch level                      machinery
+
+
+
+
+                                                                                                     Page 7 of 18
+Study (venue)             Data             Labels         Method               Key result as     Quality notes
+                                                                               reported
+
+Yu & Pei 2024             RSNA             All RSNA;      Entropy-based        Target AUC        Only 2024–
+(Entropy) — DTTL          (labelled        no target      adaptation +         91.68% (EffNet-   2026 journal
+                          source) →        labels         GAN translation      B4)               paper using
+                          Kermany                         + confidence-                          RSNA with
+                          (unlabelled                     selected,                              unlabelled
+                          target)                         balanced                               images in
+                                                          pseudo-labelled                        training;
+                                                          target                                 adult→child
+                                                                                                 shift
+
+Ihler et al. 2024 (CVPR   CheXpert         Low-label      Multi-label          Gain over         Workshop
+Workshops) — ML-                                          FixMatch +           supervised        paper; shows
+FixMatch+DA                                               distribution         where plain       alignment is
+                                                          alignment            FixMatch failed   essential for
+                                                                                                 multi-label
+                                                                                                 FixMatch
+
+Chang et al. 2024         10,599           Reduced by     Active learning +    External AUC      Strong
+(BMC Med Imaging)         Taiwanese        active         pseudo-labelling     0.97              multisite
+                          CXRs; 600        learning       (pleural                               external test
+                          external from                   effusion)
+                          22 sites
+
+Wang C-H et al. 2024      3,498 hospital   Hospital set   EfficientNetV2       AUC 0.878; PA     Shows the
+(J Imaging Inform         CXRs +                          with pseudo-         0.940 vs AP       AP/PA gap
+Med)                      ChestX-ray14                    labelled ChestX-     0.782             also seen on
+                          for pseudo-                     ray14                                  RSNA
+                          labels                          (tuberculosis)
+
+Tang et al. 2026 (J       VinDr-CXR        VinDr boxes    Unbiased-            Better reports    Semi-
+Imaging Inform Med)       boxes →          only           Teacher v2           (detection        supervised
+— D2R-Net                 MIMIC-CXR                       pseudo-boxes         numbers NR)       detection
+                                                          for report                             across
+                                                          generation                             datasets
+
+Shakil et al. 2026        Liver            5–15%          Mean Teacher +       See project       Recipe
+(Healthcare               ultrasound                      FixMatch             analysis          replicated on
+Analytics)                (not CXR)                       filtering + class-                     RSNA in the
+                                                          balanced focal                         project's
+                                                          loss + labelled-                       phase-2
+                                                          only prototypes                        notebook
+
+
+What the evidence shows. First, gains from unlabelled data are small once the supervised
+baseline is strong: Mean Teacher adds 0.5–1.3 AUC points over supervised training in the
+papers that report both (chart below). Second, the field has moved from one global
+confidence threshold to adaptive or class-aware gating (CLCP-MT, CARD, ML-
+
+
+
+                                                                                                          Page 8 of 18
+FixMatch+DA), because imbalance starves minority classes. Third, pneumonia-specific
+SSL leans on Kermany with image-level splits and no external test; no study tests SSL on
+adult, patient-disjoint RSNA data with a mismatched unlabelled pool.
+
+
+
+
+Each paper's own results tables: Liu 2020 (TMI), Unnikrishnan 2021 (MedIA), Yang 2025 (Entropy, Table 2),
+Zhang Q. 2025 (IEEE TETCI, Table II)
+
+Row-to-row sizes are not comparable: the supervised baselines range from 68 to 95 AUC,
+and each paper uses its own split and backbone.
+
+
+RSNA studies that use unlabelled data indirectly
+In 2024–2026, unlabelled images reach RSNA through three routes: self-supervised or
+foundation-model pre-training (RSNA as a downstream benchmark), unsupervised
+domain adaptation (RSNA as source or target), and teacher–student distillation. The
+project's RSNA sheet holds all 28 RSNA journal papers; the table keeps those that bear on
+learning from unlabelled data or on the shift and evaluation problems SSL must face.
+
+
+
+
+                                                                                                       Page 9 of 18
+Study (venue)      How RSNA is     Role of            Result as       Relevance to the
+                   used            unlabelled data    reported        thesis
+
+Pérez-García et    Downstream      DINOv2             Matches or      Encoder of the
+al. 2025 (Nat      benchmark       student–           beats           FAPL kNN gate;
+Mach Intell) —                     teacher self-      language-       pre-training
+RAD-DINO                           distillation on    supervised      includes ChestX-
+                                   CXR only           encoders        ray14, which
+                                                                      contains RSNA
+                                                                      images
+
+Al Gharib et al.   Train + test    Frozen DINOv3      RSNA mean       Frozen-feature
+2026 (J Imaging    with 4 other    + SAM              AUC 0.8705      baseline like
+Inform Med)        sets            encoders, small    (±0.0445);      Track F; RSNA
+                                   head               paediatric      called the hard
+                                                      accuracy        set
+                                                      94.94%
+
+Joseph &           Train (RSNA +   Foundation         External AUC:   Lung masking as
+Anitha 2026        NIH, n =        features fused     CheXpert        in the FAPL lung
+(Res Biomed        28,526)         with lung-         0.961, COVIDx   gate; RSNA–NIH
+Eng)                               masked             0.958           overlap not
+                                   features                           addressed
+
+Singh et al.       Downstream      Variance–          Up to +3%       Label-efficient
+2024 (IEEE         task            covariance SSL     over SSL        RSNA fine-
+JBHI) —                            pre-training on    baselines       tuning
+MLVICX                             NIH
+
+Singh et al.       Downstream      Anatomy-aware      Up to +5%       Same
+2025 (IEEE SPL)    task            contrastive SSL    under limited
+                                                      labels
+
+Ma et al. 2025     One of 6 pre-   Momentum-          Beats CXR       Do not evaluate
+(Med Image         training        teacher accrual    foundation      Ark+ weights on
+Anal) — Ark+       sources         across label       baselines       RSNA (seen in
+                                   sets                               pre-training)
+
+Zhang S. et al.    Zero/few-shot   Image–text         Beats BioViL    Few-shot
+2025 (NEJM AI)     benchmark       contrastive pre-   on RSNA         reference point
+— BiomedCLIP                       training           pneumonia       for 1–10% labels
+
+
+
+
+                                                                                  Page 10 of 18
+ Study (venue)      How RSNA is     Role of           Result as         Relevance to the
+                    used            unlabelled data   reported          thesis
+
+ Yao et al. 2024    Source/target   Unlabelled        AP 34.30% /       Same
+ (Sci Rep)          with VinDr-     target images     36.55%; AR10      RSNA↔VinDr
+                    CXR             (adversarial      74.11% / 75.91%   pairing as the
+                                    adaptation +                        thesis plan
+                                    box fusion)
+
+ Rahman             One of 7        Unlabelled        AUCp tracks       Model selection
+ Siddiquee et al.   anomaly         validation data   true AUC (r >     when the target
+ 2026 (IEEE TMI)    benchmarks      for checkpoint    0.95 on 5/7       has no labels
+ — AUCp                             selection         sets)
+
+ Neo et al. 2026    External test   Teacher → tiny    Teacher zero-     Paediatric-to-
+ (BMC Res           (balanced       student           shot RSNA         adult drop;
+ Notes)             subset)         distillation      AUC 0.746         balanced subset
+                                                                        hides real
+                                                                        prevalence
+
+ Ha et al. 2026     Kermany →       None              RSNA              The shift an SSL
+ (IET Image         RSNA external                     accuracy          method on
+ Process) and       test                              84.5% and         unlabelled adult
+ Javier-                                              71.3–86.2% vs     data should
+ Tarapaqui et al.                                     ~98% on           close
+ 2026 (Appl Sci)                                      Kermany
+
+ Haupt et al.       Train + test,   None              AUROC 0.859;      Rare patient-
+ 2026 (Sci Rep)     patient-level                     male 0.882 vs     level RSNA
+                                                      female 0.837      protocol with CIs
+                                                                        and Grad-CAM-
+                                                                        in-lung metric
+
+
+The pattern is clear: foundation-model papers prove that unlabelled CXRs help RSNA
+through pre-training, and adaptation papers prove that unlabelled target images help
+across RSNA and VinDr-CXR. None combines a strong frozen encoder with teacher–
+student pseudo-labelling on RSNA itself.
+
+
+
+
+                                                                                     Page 11 of 18
+Comparability and methodological quality
+Reported numbers cannot be ranked across papers: the same method on the same
+dataset and label fraction differs by about 10 AUC points between papers (SRC-MT on
+ChestX-ray14 at 20% labels: 79.23 in its own paper, 69.45 in the CLCP-MT re-run). Only
+gains measured against a paper's own supervised baseline are interpretable, and even
+those are rarely given with confidence intervals.
+
+
+ Issue                  Evidence from the reviewed work     How the thesis handles it
+
+ Patient leakage        Kaggle RSNA patientId is per        Patient-disjoint 80/10/10 split
+                        image; a random split puts 58% of   on NIH patient IDs with
+                        test images' patients in training   duplicate links
+                        (project EDA). RSNA papers
+                        reporting 98–99% accuracy
+                        (Chandra 2025, Durbhakula 2025)
+                        likely split by image
+
+ Pre-training leakage   RSNA images are an NIH ChestX-      Exclude those weights; flag
+                        ray14 subset; Ark+ and              RAD-DINO's NIH pre-training
+                        torchxrayvision “nih/rsna/all”      as a limitation
+                        weights saw them
+
+ Shortcuts              View alone gives AUROC ≈ 0.79       Report metadata and history
+                        on RSNA; adding follow-up count     baselines next to every model;
+                        gives 0.86 (project analysis);      subgroup AUROC by view
+                        Wang C-H 2024 shows a PA vs AP
+                        gap of 0.94 vs 0.78
+
+ Label noise            RSNA triple-read Fleiss κ ≈ 0.50;   Secondary test on the triple-
+                        reference-label choice changes      read subset
+                        AUROC rankings (Fytas et al.
+                        2026, arXiv preprint)
+
+ Easy benchmarks        Kermany supervised AUC already      Main claims on RSNA at 1–10%
+                        95–99%; the official test folder    labels; Kermany as a secondary
+                        differs from training (Vangala et   track
+                        al. 2026, arXiv preprint)
+
+ Unrealistic            Balanced RSNA subsets (Neo          Keep the natural 41.7% opacity
+ prevalence             2026) and balanced Kermany          rate; report AUPRC
+                        (FCAT) hide real class ratios
+
+
+
+
+                                                                                         Page 12 of 18
+ Issue                      Evidence from the reviewed work      How the thesis handles it
+
+ Thin statistics            Most SSL papers give one split,      3 seeds × label fractions;
+                            mean ± SD over few runs, no CIs;     patient-level bootstrap CIs;
+                            Haupt 2026 is an exception           DeLong and McNemar tests
+
+ Mismatched                 Calderon-Ramirez 2022: up to         Unlabelled pool from RSNA
+ unlabelled pools           ~30% accuracy loss; almost no        “Not Normal”, about 30%
+                            2024–2026 CXR paper tests it         hidden opacities
+
+
+
+
+Research gaps and thesis positioning
+The review leaves five concrete gaps, and each maps onto one part of the thesis design.
+
+
+ Gap                              Evidence                         Thesis response
+
+ G1. No semi-supervised           0 of 17 SSL studies above        Supervised vs Mean Teacher
+ study on adult, patient-         train Mean Teacher, FixMatch     vs MT-FixMatch++ (Shakil
+ disjoint RSNA data               or pseudo-labels with            recipe) vs FAPL on RSNA at
+                                  unlabelled RSNA images; the      1/5/10/20% labels, 3 seeds,
+                                  only Mean Teacher run on         patient-disjoint
+                                  RSNA is a 2018 Kaggle
+                                  solution
+
+ G2. Unlabelled pools that        Calderon-Ramirez 2022 and        Use RSNA “Not Normal”
+ do not match the labelled        RSSL 2025 study mismatch,        (≈30% hidden opacities) as
+ classes                          but not on adult pneumonia       the realistic unlabelled pool;
+                                  CXR                              compare with a matched
+                                                                   pool
+
+ G3. Pseudo-label filters rely    CLCP-MT, CARD, ML-               FAPL adds two independent
+ on the model's own               FixMatch+DA and CE-              checks: agreement with a
+ confidence                       Cascade all gate on the          frozen RAD-DINO kNN vote
+                                  student or teacher's score       (per-class adaptive
+                                                                   thresholds) and Grad-CAM
+                                                                   energy inside the lung mask
+
+
+
+
+                                                                                             Page 13 of 18
+ Gap                          Evidence                        Thesis response
+
+ G4. SSL on top of strong     Frozen DINOv3 + SAM             Report SSL gain on both
+ foundation features is       features already reach RSNA     frozen features (Track F) and
+ untested                     AUC 0.87 (Al Gharib 2026);      end-to-end training (Track
+                              project Kermany runs show       E)
+                              Mean Teacher adds only
+                              +0.013 macro AUROC on
+                              frozen features
+
+ G5. SSL papers never check   No SSL study above reports      Pointing game, energy-in-
+ where the model looks        localisation; RSNA has 11,390   box and IoU against RSNA
+                              boxes                           boxes for every SSL arm
+
+
+Draft positioning sentence for Chapter 2. Semi-supervised CXR classification in 2024–
+2026 has advanced mainly through better pseudo-label gating on ChestX-ray14 and the
+paediatric Kermany set, while RSNA Pneumonia has been used for self-supervised pre-
+training, domain adaptation and detection but not for teacher–student training with its
+own unlabelled images. This thesis tests whether externally verified pseudo-labels
+(frozen-encoder agreement plus anatomical plausibility) improve label-efficient adult
+pneumonia detection on patient-disjoint RSNA data with a realistically mismatched
+unlabelled pool.
+
+Read next: Mahin et al. 2026 (IEEE Access) full text, the closest-scoped paper not yet
+read; Alshanketi 2025 full text for its Mean Teacher numbers; FCAT 2026 full text to
+confirm which pneumonia dataset it used.
+
+
+References
+Semi-supervised and unlabelled-data studies, 2024–2026
+
+ 1. Mahin SM, Hasan T, Karim S, Nuha MBR, Tusher EH, Rahman A, Uddin J, Ghose D. From
+    pneumonia to multi-disease: interpretable and uncertainty-aware semi-supervised
+    learning strategies for chest X-ray classification. IEEE Access. 2026.
+    doi:10.1109/ACCESS.2026.3722370
+ 2. Wang S, Ding S. Curriculum-guided adaptive representation decoupling for
+    multimodal semi-supervised chest disease classification. Med Biol Eng Comput.
+    2026;64(11):4375–4393. doi:10.1007/s11517-026-03697-8
+ 3. Zhong et al. LabCora: label correlation-aware semi-supervised multi-label medical
+    image classification. Med Biol Eng Comput. 2026. doi:10.1007/s11517-026-03679-w
+
+
+
+                                                                                      Page 14 of 18
+ 4. Shiyan L, Shuqin W, Xin G, Debing S. Semi-supervised medical image classification via
+    feature-level multi-scale consistency and adversarial training. Comput Med Imaging
+    Graph. 2026;128:102695. doi:10.1016/j.compmedimag.2025.102695
+ 5. Muthukumaraswamy P, Yuvaraj T, Krishnamoorthy R. Semi-supervised multi-class
+    pneumonia classification using a CNN-cascade forest framework. Sci Rep. 2026;16.
+    doi:10.1038/s41598-026-38849-1
+ 6. Tang et al. From detection to radiology report generation: fine-grained multi-modal
+    alignment with semi-supervised learning. J Imaging Inform Med. 2026.
+    doi:10.1007/s10278-025-01650-z
+ 7. Shakil MS, Hasan MZ, Zobair MJ, Alam F, Choudhury S. A semi-supervised prototypical
+    learning approach for liver fibrosis staging in ultrasound imaging. Healthcare
+    Analytics. 2026;9:100464. doi:10.1016/j.health.2026.100464
+ 8. Yang J, Chen M, Jia Q, Liu S. Unlabeled insight, labeled boost: contrastive learning and
+    class-adaptive pseudo-labeling for semi-supervised medical image classification.
+    Entropy. 2025;27(10):1015. doi:10.3390/e27101015
+ 9. Zhang Q, Yang Y, Zu C, Zhang J, Wu X, Zhou J, Wang Y. Judge like a real doctor: dual
+    teacher sample consistency framework for semi-supervised medical image
+    classification. IEEE Trans Emerg Top Comput Intell. 2025;9(5):3364–3375.
+    doi:10.1109/TETCI.2025.3526498
+10. Hang W, Huang Y, Liang S, Wu Y, Liu H, Wang Q, Liu P, Lei B, Qin J. RSSL: a unified
+    reliability-aware semi-supervised learning framework for medical image classification.
+    IEEE Trans Emerg Top Comput Intell. 2025;9(4):2690–2702.
+    doi:10.1109/TETCI.2024.3444694
+11. Alshanketi F, Alharbi A, Kuruvilla M, Mahzoon V, Siddiqui ST, Rana N, Tahir A.
+    Pneumonia detection from chest X-ray images using deep learning and transfer
+    learning for imbalanced datasets. J Imaging Inform Med. 2025;38(4):2021–2040.
+    doi:10.1007/s10278-024-01334-0
+12. Sun J, Wei D, Xu Z, et al. Unlocking the potential of weakly labeled data: a co-
+    evolutionary learning framework for abnormality detection and report generation.
+    IEEE Trans Med Imaging. 2025;44(4):1671–1685. doi:10.1109/TMI.2024.3516954
+13. Xiao J, Li S, Lin T, et al. Multi-label chest X-ray image classification with single positive
+    labels. IEEE Trans Med Imaging. 2024;43(12):4404–4418. doi:10.1109/TMI.2024.3421644
+14. Yu C, Pei H. Dynamic weighting translation transfer learning for imbalanced medical
+    image classification. Entropy. 2024;26(5):400. doi:10.3390/e26050400
+15. Ihler S, Kuhnke F, Kuhlgatz T, Seel T. Distribution-aware multi-label FixMatch for semi-
+   supervised learning on CheXpert. CVPR Workshops (DCAMI). 2024. paper
+
+
+                                                                                           Page 15 of 18
+16. Chang et al. Deep learning model for pleural effusion detection via active learning and
+    pseudo-labeling: a multisite study. BMC Med Imaging. 2024. doi:10.1186/s12880-024-
+   01260-1
+17. Wang C-H, Chang W, Lee M-R, et al. Deep learning-based diagnosis of pulmonary
+    tuberculosis on chest X-ray in the emergency department. J Imaging Inform Med.
+   2024;37(2):589–600. doi:10.1007/s10278-023-00952-4
+
+RSNA-based studies, 2024–2026
+
+18. Pérez-García F, Sharma H, Bond-Taylor S, et al. Exploring scalable medical image
+    encoders beyond text supervision (RAD-DINO). Nat Mach Intell. 2025.
+   doi:10.1038/s42256-024-00965-w
+19. Al Gharib et al. DINOv3-SAM: fusing semantic and anatomical foundation models for
+    robust medical image classification. J Imaging Inform Med. 2026. doi:10.1007/s10278-
+   026-02405-0
+20. Joseph H, Anitha J. Calibrated pneumonia detection in chest X-rays via cross-
+    attention fusion of foundation model features and lung-masked representations. Res
+   Biomed Eng. 2026. doi:10.1007/s42600-026-00474-2
+21. Singh A, et al. MLVICX: multi-level variance-covariance exploration for chest X-ray
+    self-supervised representation learning. IEEE J Biomed Health Inform. 2024.
+    doi:10.1109/jbhi.2024.3455337
+22. Singh A, et al. Self-supervised contextual representations of chest X-ray images. IEEE
+    Signal Process Lett. 2025. doi:10.1109/lsp.2025.3585005
+23. Ma D, et al. Ark+: supervised training a single high-performance AI foundation model
+    from many differently labeled datasets. Med Image Anal. 2025. (record; DOI to
+    confirm)
+24. Zhang S, Xu Y, Usuyama N, et al. A multimodal biomedical foundation model trained
+    from fifteen million image–text pairs (BiomedCLIP). NEJM AI. 2025.
+    doi:10.1056/AIoa2400640
+25. Yao J, Guo Z, Zhang X, Yan N, Wang Q, Yu W. Cross-domain lung opacity detection via
+    adversarial learning and box fusion. Sci Rep. 2024;14:31353. doi:10.1038/s41598-024-
+    82719-7
+26. Rahman Siddiquee MM, Rafsani F, Shah J, et al. AUCp: pseudo-AUC for inference
+    model selection with unlabeled validation data in abnormality detection. IEEE Trans
+    Med Imaging. 2026. doi:10.1109/tmi.2026.3684946
+27. Neo et al. Benchmarking knowledge distillation for lightweight pneumonia detection.
+    BMC Res Notes. 2026. doi:10.1186/s13104-026-07793-8
+
+
+
+                                                                                       Page 16 of 18
+28. Ha PN, et al. Pneu-ConViT: a CLAHE-enhanced hybrid CNN–vision transformer
+    ensemble for pneumonia classification. IET Image Process. 2026.
+    doi:10.1049/ipr2.70434
+29. Javier-Tarapaqui J, Vega-Huerta H, Guerra-Grados L, et al. Deep learning architecture
+    comparison for pneumonia detection in pediatric chest X-rays. Appl Sci.
+    2026;16(21):11063. doi:10.3390/app162111063
+30. Haupt M, et al. Explainable AI for chest radiographs: sex-stratified fairness auditing in
+    CNN-based pneumonia detection. Sci Rep. 2026. doi:10.1038/s41598-026-62761-3
+31. Chandra NS, et al. NGBoost classifier using deep features for pneumonia chest X-ray
+    classification. Appl Sci. 2025. doi:10.3390/app15179821
+32. Durbhakula MKC, Aouthu S. An optimized dynamic graph convolutional recurrent
+    imputation network for lung disease classification. IETE J Res. 2025.
+   doi:10.1080/03772063.2025.2562443
+
+Baselines, datasets and preprints
+
+33. Liu Q, Yu L, Luo L, Dou Q, Heng PA. Semi-supervised medical image classification with
+   relation-driven self-ensembling model (SRC-MT). IEEE Trans Med Imaging.
+   2020;39(11):3429–3440. doi:10.1109/TMI.2020.2995518
+34. Unnikrishnan B, et al. Semi-supervised classification of radiology images with
+   NoTeacher. Med Image Anal. 2021. doi:10.1016/j.media.2021.102148
+35. Calderon-Ramirez S, et al. Dealing with distribution mismatch in semi-supervised
+    deep learning for COVID-19 detection using chest X-ray images. Appl Soft Comput.
+    2022. doi:10.1016/j.asoc.2022.108983
+36. Tarvainen A, Valpola H. Mean teachers are better role models. NeurIPS. 2017.
+37. Sohn K, et al. FixMatch: simplifying semi-supervised learning with consistency and
+    confidence. NeurIPS. 2020.
+38. Shih G, et al. Augmenting the National Institutes of Health chest radiograph dataset
+    with expert annotations of possible pneumonia. Radiol Artif Intell. 2019;1(1):e180041.
+    doi:10.1148/ryai.2019180041
+39. Kermany DS, et al. Identifying medical diagnoses and treatable diseases by image-
+    based deep learning. Cell. 2018;172(5):1122–1131. doi:10.1016/j.cell.2018.02.010
+40. Fytas P, Selby I, Karner C, et al. Rethinking clinical relevance in chest X-ray machine
+    learning: how evaluation references define performance. arXiv preprint 2607.26333.
+   2026. arXiv
+
+
+
+
+                                                                                       Page 17 of 18
+41. Vangala BP, Guda S, Peddi L, Vangala N. Evaluation choices shape biomedical ML
+    claims: a pediatric pneumonia benchmark case study. arXiv preprint 2609.37848. 2026.
+    arXiv
+
+Sources were checked on PubMed, Crossref, MDPI, Nature, arXiv and CVF pages on 22
+Nov 2026; items 3, 6, 16 and 19–32 come from the project's verified literature sheets. Item 1
+could not be opened (IEEE Xplore), so its content is unread.
+
+
+
+
+                                                                                       Page 18 of 18
+

@@ -1,0 +1,408 @@
+Pneumonia SSL: Methodology and Notebook
+v1
+ Nov 12, 2026 · ​Octolock
+
+Notebook v1 reproduces the master paper's core comparison on the Kermany pneumonia
+set: a supervised DenseNet-121 at 20% and 100% labels versus FixMatch at 20% labels
+plus 80% unlabeled images.
+
+
+1. Master paper to follow
+Zhang Q., Yang Y., Zu C., Zhang J., Wu X., Zhou J., Wang Y. "Judge Like a Real Doctor:
+Dual Teacher Sample Consistency Framework for Semi-supervised Medical Image
+Classification." IEEE Transactions on Emerging Topics in Computational Intelligence,
+9(5): 3364–3375, 2025. (dblp record, arXiv full text)
+
+It is the closest journal match to your project: semi-supervised learning on pneumonia
+chest X-rays, 5–20% labeled data, FixMatch and Mean Teacher among 16 compared
+methods, and paired significance tests. You follow its protocol first, then add what it lacks
+(patient-level split, RSNA, Bangladeshi test data, calibration, deployment).
+
+
+ Setting           Master paper                               Notebook v1
+
+ Dataset           Kermany, 5,856 images, normal /            Same
+                   bacterial / viral
+
+ Split             5,233 train / 200 val / 423 test, random   Same sizes, stratified, seed 42
+
+ Labeled share     5, 10, 15, 20% (rest unlabeled)            20% first
+
+ Backbone,         CvT-13, 256×256                            DenseNet-121, 224×224 (fits a
+ input                                                        free GPU)
+
+ Optimizer         Adam, LR 1e-4, 100 epochs                  Same
+
+ Batch             16 labeled + 48 unlabeled                  Same
+
+ EMA               0.999                                      Same
+
+ Metrics           Accuracy, AUC, precision, recall, F1       Same (macro-averaged)
+
+
+Target numbers from its Table II (20% labels):
+
+
+
+                                                                                                Page 1 of 9
+ Method                             Accuracy (%)     AUC (%)     F1 (%)
+
+ Supervised, 100% labels            92.27            97.80       91.52
+
+ Supervised, 20% labels             87.66            95.33       86.52
+
+ FixMatch, 20% + 80% unlabeled      90.06            96.12       89.25
+
+ DT-SC (their method)               90.58            97.74       89.80
+
+
+
+
+3. Do this today: set up
+Kaggle is the fastest start: free GPU, the dataset is one click away, nothing to install. Use a
+local machine only if you have an NVIDIA GPU with at least 8 GB memory.
+
+Option A: Kaggle (recommended)
+
+ 1. Sign in at kaggle.com and verify your phone number (required for GPU and internet in
+    notebooks).
+ 2. Create → New Notebook. Rename it pneumonia-ssl-v1 .
+ 3. Right panel → Add Input → search "chest-xray-pneumonia" by Paul Mooney → Add. It
+    appears at /kaggle/input/chest-xray-pneumonia/chest_xray/ .
+ 4. Settings → Accelerator: GPU T4 ×2 or P100. Internet: On (needed for pip and
+    pretrained weights).
+ 5. Paste the cells from Section 4 in order. Run cells 1–3 first and check the image count is
+    5,856.
+ 6. For the long runs, use Save Version → Save & Run All (Commit). It keeps running after
+    you close the tab; results appear in the Output tab.
+ 7. Check your remaining weekly GPU hours under Settings before starting the 100-
+    epoch runs.
+
+Option B: Local machine
+
+ 1. Install Miniconda, then:
+
+ conda create -n cxr python=3.11 -y
+ conda activate cxr
+ pip install torch torchvision --index-url
+ https://download.pytorch.org/whl/cu121
+ pip install timm scikit-learn pandas pillow matplotlib jupyter kaggle
+
+
+
+
+                                                                                          Page 2 of 9
+ 2. Kaggle account → Settings → Create New API Token; put kaggle.json in ~/.kaggle/
+    (Windows: C:\Users\<you>\.kaggle\ ).
+ 3. Download the data:
+
+ kaggle datasets download -d paultimothymooney/chest-xray-pneumonia -p data --
+ unzip
+
+
+ 4. Start jupyter notebook , paste the Section 4 cells, and set ROOT =
+    'data/chest_xray' in cell 1. On Windows, set NW = 0 (number of data-loader
+    workers) if loading hangs.
+ 5. Check torch.cuda.is_available() prints True ; on CPU the 100-epoch FixMatch
+    run is impractical.
+
+Team checklist for today
+
+    One teammate runs cells 1–3 and confirms 5,856 images and split sizes 5,233 / 200 /
+    423
+    One teammate runs the supervised 20% baseline (cell 6)
+    Create a shared GitHub repo; commit the notebook and results_v1.csv
+    Download the master paper PDF and read Sections III–IV together
+
+
+4. Notebook v1 cells
+Paste these six cells in order. They were checked end to end on a small synthetic copy of
+the folder layout (CPU, 1 epoch); real accuracy only comes from the real data on a GPU.
+
+Cell 1 — setup and settings
+
+
+
+
+                                                                                      Page 3 of 9
+ !pip -q install timm   # Kaggle only; locally it is already installed
+ import os, glob, random, numpy as np, pandas as pd, torch,
+ torch.nn.functional as F, timm
+ from PIL import Image
+ from torch.utils.data import Dataset, DataLoader
+ from torchvision import transforms as T
+ from sklearn.model_selection import train_test_split
+ from sklearn.metrics import roc_auc_score, accuracy_score, f1_score,
+ precision_score, recall_score
+
+
+ SEED = 42
+ random.seed(SEED); np.random.seed(SEED); torch.manual_seed(SEED)
+ DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
+ ROOT = '/kaggle/input/chest-xray-pneumonia/chest_xray'   # local:
+ 'data/chest_xray'
+ NW = 2            # data-loader workers; use 0 on Windows
+ IMG = 224
+ LABEL_FRAC = 0.20 # master paper also uses 0.05, 0.10, 0.15
+ N_TEST, N_VAL = 423, 200
+ PRETRAINED = True
+ print(DEV)
+
+
+Cell 2 — build the image list and the master-paper split
+
+
+
+
+                                                                         Page 4 of 9
+ rows = []
+ for p in glob.glob(f'{ROOT}/*/*/*.jpeg'):          # skips the duplicate
+ chest_xray/chest_xray folder
+     folder = os.path.basename(os.path.dirname(p))
+     name = os.path.basename(p).lower()
+     label = 0 if folder == 'NORMAL' else (1 if 'bacteria' in name else 2)     #
+ 0 normal, 1 bacterial, 2 viral
+     rows.append((p, label))
+ df = pd.DataFrame(rows, columns=['path', 'label'])
+ print(len(df), df.label.value_counts().to_dict()) # expect 5856 images
+
+
+ trval, test = train_test_split(df, test_size=N_TEST, stratify=df.label,
+ random_state=SEED)
+ train, val = train_test_split(trval, test_size=N_VAL, stratify=trval.label,
+ random_state=SEED)
+ lab, unlab = train_test_split(train, train_size=LABEL_FRAC,
+ stratify=train.label, random_state=SEED)
+ print('train', len(train), 'val', len(val), 'test', len(test), 'labeled',
+ len(lab), 'unlabeled', len(unlab))
+ for name, part in [('train', train), ('val', val), ('test', test),
+ ('labeled', lab)]:
+     part.to_csv(f'split_{name}.csv', index=False)   # keep the exact split
+ for the thesis
+
+
+Cell 3 — augmentations and data loaders
+
+ MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
+ weak = T.Compose([T.Resize((IMG, IMG)), T.RandomAffine(10, translate=(0.05,
+ 0.05), scale=(0.9, 1.1)),
+                   T.ToTensor(), T.Normalize(MEAN, STD)])
+ strong = T.Compose([T.Resize((IMG, IMG)), T.RandomAffine(10, translate=(0.05,
+ 0.05), scale=(0.9, 1.1)),
+                     T.RandAugment(num_ops=2, magnitude=9), T.ToTensor(),
+ T.Normalize(MEAN, STD),
+                     T.RandomErasing(p=0.5)])
+ plain = T.Compose([T.Resize((IMG, IMG)), T.ToTensor(), T.Normalize(MEAN,
+ STD)])
+
+
+ class CXR(Dataset):
+     def __init__(self, frame, tfs):
+         self.paths, self.labels, self.tfs = frame.path.values,
+ frame.label.values, tfs
+     def __len__(self):
+
+
+
+                                                                             Page 5 of 9
+         return len(self.paths)
+     def __getitem__(self, i):
+         img = Image.open(self.paths[i]).convert('RGB')
+         return (*[t(img) for t in self.tfs], int(self.labels[i]))
+
+
+ BS, MU = 16, 3   # 16 labeled + 48 unlabeled per step, as in the master paper
+ dl_lab = DataLoader(CXR(lab,    [weak]),         batch_size=BS,
+ shuffle=True, drop_last=True, num_workers=NW)
+ dl_unl = DataLoader(CXR(unlab, [weak, strong]), batch_size=BS * MU,
+ shuffle=True, drop_last=True, num_workers=NW)
+ dl_val = DataLoader(CXR(val,    [plain]), batch_size=64, num_workers=NW)
+ dl_test = DataLoader(CXR(test, [plain]), batch_size=64, num_workers=NW)
+
+
+Cell 4 — model and metrics
+
+ def make_model():
+     return timm.create_model('densenet121', pretrained=PRETRAINED,
+ num_classes=3).to(DEV)
+
+
+ @torch.no_grad()
+ def evaluate(model, loader):
+     model.eval(); probs, ys = [], []
+     for x, y in loader:
+         probs.append(F.softmax(model(x.to(DEV)), 1).cpu()); ys.append(y)
+     P, Y = torch.cat(probs).numpy(), torch.cat(ys).numpy(); pred =
+ P.argmax(1)
+     return {'acc': 100 * accuracy_score(Y, pred),
+             'auc': 100 * roc_auc_score(Y, P, multi_class='ovr',
+ average='macro'),
+             'prec': 100 * precision_score(Y, pred, average='macro',
+ zero_division=0),
+             'rec': 100 * recall_score(Y, pred, average='macro',
+ zero_division=0),
+             'f1':   100 * f1_score(Y, pred, average='macro',
+ zero_division=0)}
+
+
+Cell 5 — supervised and FixMatch training
+
+ def train_supervised(frame, epochs=100, patience=10):
+     model = make_model(); opt = torch.optim.Adam(model.parameters(), lr=1e-4)
+     loader = DataLoader(CXR(frame, [weak]), batch_size=32, shuffle=True,
+ num_workers=NW)
+     best, best_state, bad = -1, None, 0
+
+
+
+                                                                            Page 6 of 9
+    for ep in range(epochs):
+        model.train()
+        for x, y in loader:
+            loss = F.cross_entropy(model(x.to(DEV)), y.to(DEV))
+            opt.zero_grad(); loss.backward(); opt.step()
+        r = evaluate(model, dl_val); print(ep, {k: round(v, 2) for k, v in
+r.items()})
+        if r['auc'] > best:
+            best, bad = r['auc'], 0
+            best_state = {k: v.detach().clone() for k, v in
+model.state_dict().items()}
+        else:
+            bad += 1
+            if bad >= patience: break
+    model.load_state_dict(best_state); return model
+
+
+def train_fixmatch(epochs=100, tau=0.95, lam=1.0, patience=10):
+    model = make_model(); opt = torch.optim.Adam(model.parameters(), lr=1e-4)
+    ema = timm.utils.ModelEmaV2(model, decay=0.999)
+    best, best_state, bad = -1, None, 0
+    for ep in range(epochs):
+        model.train(); it_u = iter(dl_unl); masks = []
+        for xl, yl in dl_lab:
+            try: xw, xs, _ = next(it_u)
+            except StopIteration: it_u = iter(dl_unl); xw, xs, _ = next(it_u)
+            logits = model(torch.cat([xl, xw, xs]).to(DEV))
+            ll = logits[:len(xl)]; lw, ls = logits[len(xl):].chunk(2)
+            loss_s = F.cross_entropy(ll, yl.to(DEV))
+            conf, pseudo = F.softmax(lw.detach(), 1).max(1)       # pseudo-
+labels from weak view
+            mask = (conf >= tau).float(); masks.append(mask.mean().item())
+            loss_u = (F.cross_entropy(ls, pseudo, reduction='none') *
+mask).mean() # learn them on strong view
+            loss = loss_s + lam * loss_u
+            opt.zero_grad(); loss.backward(); opt.step(); ema.update(model)
+        r = evaluate(ema.module, dl_val)
+        print(ep, f'mask={np.mean(masks):.2f}', {k: round(v, 2) for k, v in
+r.items()})
+        if r['auc'] > best:
+            best, bad = r['auc'], 0
+            best_state = {k: v.detach().clone() for k, v in
+ema.module.state_dict().items()}
+
+
+
+
+                                                                             Page 7 of 9
+           else:
+                bad += 1
+                if bad >= patience: break
+      ema.module.load_state_dict(best_state); return ema.module
+
+
+Cell 6 — run the three experiments and save results
+
+ results = {}
+ results['supervised_20']       = evaluate(train_supervised(lab), dl_test)
+ results['supervised_100'] = evaluate(train_supervised(train), dl_test)
+ results['fixmatch_20']    = evaluate(train_fixmatch(), dl_test)
+ out = pd.DataFrame(results).T.round(2)
+ out.to_csv('results_v1.csv'); out
+
+
+Run the supervised runs first; FixMatch is slowest because each step processes four
+times as many images. mask in the FixMatch log is the share of unlabeled images that
+passed the 0.95 confidence threshold; it should start near 0 and rise as training goes on.
+Early stopping (patience 10) differs slightly from the paper's fixed 100 epochs; note it in
+your methods.
+
+
+5. Check your results against the master paper
+Notebook v1 passes if the ranking matches the paper (supervised 20% < FixMatch 20% <
+supervised 100%) and each number lands within about 2–3 points of the paper's. Exact
+matches are not expected: you use DenseNet-121 at 224×224, they used CvT-13 at
+256×256.
+
+
+Run             Paper accuracy Your accuracy Paper AUC Your AUC Paper F1 Your F1
+
+supervised_20   87.66                        95.33                86.52
+
+fixmatch_20     90.06                        96.12                89.25
+
+supervised_100 92.27                         97.80                91.52
+
+
+If something goes wrong
+
+
+ Symptom                  Likely cause                    Fix
+
+ Image count is not       Wrong ROOT path                 Print os.listdir(ROOT) ; it must
+ 5,856                                                    show train , test , val
+
+
+
+
+                                                                                         Page 8 of 9
+ Symptom                   Likely cause                      Fix
+
+ CUDA out of memory        Batch too large for the GPU       Set BS = 8 (keeps the 1 : 3 ratio)
+                                                             or IMG = 192
+
+  mask stays near 0 for    Threshold too strict early on     Try tau=0.90 ; record it, this is
+ many epochs                                                 RQ8
+
+ FixMatch below            Unlabeled loss too strong         Try lam=0.5 ; check that early
+ supervised 20%            early, or too few epochs          stopping did not stop before
+                                                             epoch 20
+
+ Kaggle session ends       Interactive session timeout       Use Save & Run All (Commit) for
+ mid-run                                                     the long runs
+
+ Data loading hangs        Worker processes                  Set NW = 0
+ (Windows)
+
+
+
+
+6. Next versions
+
+ Version    Adds                                Answers            Done when
+
+ v1         Supervised 20% / 100% and           Pipeline           Section 5 table filled, ranking
+ (now)      FixMatch 20% on Kermany,            works              matches
+            master-paper split
+
+ v2         Pseudo-Label and Mean               RQ1, RQ3,          First label-efficiency curve;
+            Teacher; label ratios 5, 10, 15%;   RQ10               leakage gap measured
+            3 seeds; patient-level re-split
+
+ v3         RSNA binary as main dataset;        RQ2, RQ5,          External AUROC reported
+            local unlabeled pool; local and     RQ6, RQ9
+            Epic Chittagong test sets;
+            FreeMatch; CXR-pretrained
+            backbones
+
+ v4         Proposed method, calibration,       RQ4, RQ11,         Final model chosen and
+            Optuna, Grad-CAM, ONNX              RQ14               exported for the web app
+            export
+
+
+The full plan, research questions and results-table templates are in the master plan doc.
+
+
+
+
+                                                                                                 Page 9 of 9
+

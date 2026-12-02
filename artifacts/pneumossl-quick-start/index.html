@@ -1,0 +1,1385 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>PneumoSSL Quick Start</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one 1080px reading column; diagrams and wide tables scroll inside their own frames on phones. */
+:root {
+  --bg: #f4f7f8; --surface: #ffffff; --ink: #14212b; --muted: #566a77; --line: #d5dee3;
+  --accent: #0b6e84; --accent-soft: #e1f0f3; --warn: #8f5200; --warn-soft: #fbf0de; --good: #2f7a3d; --good-soft: #e5f3e7;
+  --code-bg: #0f1c24; --code-fg: #d8e7ec; --code-muted: #7f9aa6;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0c141a; --surface: #121e26; --ink: #e2ebef; --muted: #93a8b4; --line: #243540;
+  --accent: #5cc6da; --accent-soft: #11313a; --warn: #f0b15e; --warn-soft: #33260f; --good: #7fd18c; --good-soft: #15301b;
+  --code-bg: #071016; --code-fg: #d8e7ec; --code-muted: #7f9aa6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0c141a; --surface: #121e26; --ink: #e2ebef; --muted: #93a8b4; --line: #243540;
+  --accent: #5cc6da; --accent-soft: #11313a; --warn: #f0b15e; --warn-soft: #33260f; --good: #7fd18c; --good-soft: #15301b;
+  --code-bg: #071016; --code-fg: #d8e7ec; --code-muted: #7f9aa6; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px }
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px }
+a { color: var(--accent); text-underline-offset: 2px }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.15 }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 600; letter-spacing: -0.01em }
+h2 { font-size: 26px; font-weight: 600 }
+h3 { font-size: 18px; font-weight: 600 }
+p { margin: 0; max-width: 70ch }
+.eyebrow { font: 500 12px/1.3 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent) }
+.muted { color: var(--muted) }
+section { display: flex; flex-direction: column; gap: 16px; min-width: 0; scroll-margin-top: 16px }
+.sec-head { display: flex; flex-direction: column; gap: 6px }
+
+header.top { padding-top: 40px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--line); padding-bottom: 28px }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; font: 13px/1.4 var(--f-mono); color: var(--muted) }
+.meta b { color: var(--ink); font-weight: 500 }
+nav.jump { display: flex; flex-wrap: wrap; gap: 8px }
+nav.jump a { font-size: 13px; text-decoration: none; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--surface) }
+nav.jump a:hover { border-color: var(--accent); color: var(--accent) }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--line) }
+.legend span { display: inline-flex; align-items: center; gap: 8px }
+.sw { width: 18px; height: 12px; border-radius: 3px; border: 1.5px solid var(--line); display: inline-block }
+.sw.on { border: 2px solid var(--accent); background: var(--accent-soft) }
+
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.25 }
+svg .box.on { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2 }
+svg .t { fill: var(--ink); font: 600 13.5px var(--f-body) }
+svg .s { fill: var(--muted); font: 400 12px var(--f-body) }
+svg .m { fill: var(--ink); font: 400 11.5px var(--f-mono) }
+svg .n { fill: var(--accent); font: 500 11px var(--f-mono); letter-spacing: 0.06em }
+svg .wire { fill: none; stroke: var(--muted); stroke-width: 1.25 }
+svg .head { fill: var(--muted) }
+svg .wire.dash { stroke-dasharray: 5 4 }
+svg .box.warnb { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5 }
+svg .box.dash { stroke-dasharray: 5 4 }
+svg .colhi { fill: var(--accent-soft); opacity: 0.6 }
+svg .rowhi { fill: none; stroke: var(--accent); stroke-width: 1.5 }
+svg .stripe { fill: var(--bg) }
+svg .grid { fill: none; stroke: var(--line); stroke-width: 1 }
+svg .empty { fill: var(--line) }
+svg .ct { font: 500 11.5px var(--f-mono) }
+svg .chip.kL, svg .bar.bA { fill: var(--accent) } svg .ct.kL { fill: var(--surface) }
+svg .chip.kU, svg .bar.bS { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 3 2 } svg .ct.kU { fill: var(--accent) }
+svg .chip.kV, svg .bar.bG { fill: var(--good-soft); stroke: var(--good) } svg .ct.kV { fill: var(--good) }
+svg .chip.kT, svg .bar.bW { fill: var(--warn-soft); stroke: var(--warn) } svg .ct.kT { fill: var(--warn) }
+svg .chip.kX { fill: var(--surface); stroke: var(--muted) } svg .ct.kX { fill: var(--ink) }
+svg .bar.bD { fill: var(--surface); stroke: var(--muted); stroke-dasharray: 4 3 }
+svg .ms { fill: var(--ink) }
+svg .band { fill: var(--warn-soft); stroke: var(--warn); stroke-dasharray: 5 4 }
+svg .bt, svg .wt { fill: var(--warn); font: 600 12.5px var(--f-body) }
+.sw.warnb { border: 2px solid var(--warn); background: var(--warn-soft) }
+.sw.dash { border: 1.5px dashed var(--muted) }
+.sw.bA { border-color: var(--accent); background: var(--accent) }
+.sw.bS { border: 1.5px dashed var(--accent); background: var(--accent-soft) }
+.sw.bG { border-color: var(--good); background: var(--good-soft) }
+.sw.bW { border-color: var(--warn); background: var(--warn-soft) }
+.sw.bD { border: 1.5px dashed var(--muted); background: var(--surface) }
+i.chipk { font: 500 11px/1 var(--f-mono); font-style: normal; display: inline-block; padding: 4px 7px; border-radius: 4px; border: 1px solid }
+i.chipk.kL { background: var(--accent); color: var(--surface); border-color: var(--accent) }
+i.chipk.kU { background: var(--accent-soft); color: var(--accent); border: 1px dashed var(--accent) }
+i.chipk.kV { background: var(--good-soft); color: var(--good); border-color: var(--good) }
+i.chipk.kT { background: var(--warn-soft); color: var(--warn); border-color: var(--warn) }
+
+.paper { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start }
+@media (max-width: 820px) { .paper { grid-template-columns: 1fr } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.cite { font-size: 16px; line-height: 1.5 }
+.cite i { font-style: normal; font-weight: 600 }
+.pills { display: flex; flex-wrap: wrap; gap: 6px }
+.pill { font: 500 12px/1 var(--f-mono); padding: 5px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent) }
+
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 500 11.5px/1.3 var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--bg); white-space: nowrap }
+tr:last-child td { border-bottom: none }
+td.num, th.num { text-align: right; white-space: nowrap }
+td b { font-weight: 600 }
+tr.hi td { background: var(--accent-soft) }
+tr.grp td { background: var(--bg); font: 600 12px/1.3 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); padding-top: 12px }
+.tbl { min-width: 0; overflow-x: auto }
+.tbl table { min-width: 720px }
+.tbl.wide table { min-width: 1280px }
+.tbl.xwide table { min-width: 1680px }
+.card .tbl table { min-width: 380px }
+span.doi { display: block; margin-top: 4px; font: 11.5px/1.4 var(--f-mono); overflow-wrap: anywhere; min-width: 140px }
+section > h3 { margin-top: 12px }
+.warn { color: var(--warn) }
+.tag { display: inline-block; font: 500 11px/1 var(--f-mono); padding: 4px 6px; border-radius: 3px; white-space: nowrap }
+.tag.must { background: var(--accent-soft); color: var(--accent) }
+.tag.later { background: var(--bg); color: var(--muted); border: 1px solid var(--line) }
+.tag.risk { background: var(--warn-soft); color: var(--warn) }
+.tag.yes { background: var(--good-soft); color: var(--good) }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line) }
+.tabs button { font: 500 14px var(--f-body); color: var(--muted); background: none; border: none; padding: 10px 14px; border-bottom: 2px solid transparent; cursor: pointer; margin-bottom: -1px }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent) }
+ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; counter-reset: s }
+ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px 14px; padding: 16px 0; border-bottom: 1px solid var(--line) }
+ol.steps > li:last-child { border-bottom: none }
+ol.steps > li::before { content: counter(s); grid-row: span 3; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); font: 500 13px/25px var(--f-mono); text-align: center }
+ol.steps h3 { font-size: 16px }
+ol.steps p { color: var(--muted) }
+code { font: 13px var(--f-mono); background: var(--accent-soft); color: var(--ink); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere }
+.code { position: relative; background: var(--code-bg); border-radius: 8px; margin-top: 8px; min-width: 0 }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 var(--f-mono); color: var(--code-fg) }
+.code pre .c { color: var(--code-muted) }
+.copy { position: absolute; top: 8px; right: 8px; font: 500 12px var(--f-body); color: var(--code-fg); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 4px 9px; cursor: pointer }
+.copy:hover { background: rgba(255,255,255,0.16) }
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 14px }
+.note b { color: var(--warn) }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px }
+ul.clean { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.checks li { display: flex; gap: 10px; align-items: flex-start }
+.checks input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; flex: none }
+.phase { display: flex; flex-direction: column; gap: 10px }
+.phase .done { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 20px; display: flex; flex-direction: column; gap: 6px }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Semi-supervised lung disease detection · run sheet</span>
+  <h1>PneumoSSL Quick Start</h1>
+  <p class="muted">Everything needed to go from your 600 X-rays to a working web demo: the pipeline, the paper to replicate first, related semi-supervised papers on pneumonia, TB and lung cancer, the datasets, the models, the notebook plan and the frontend plan.</p>
+  <div class="meta"><span>Notebook <b>pneumonia_ssl_v1.ipynb</b></span><span>Backend <b>main.py</b></span><span>Diseases <b>pneumonia → TB → nodule / mass</b></span><span>Target <b>DT-SC Table II</b></span></div>
+  <nav class="jump" aria-label="Sections">
+    <a href="#pipeline">Methodology</a><a href="#design">Study design</a><a href="#reliability">Reliability</a><a href="#paper">Master paper</a><a href="#related">Literature review</a><a href="#datasets">Datasets</a><a href="#local">Your 600 images</a><a href="#models">Models</a><a href="#hybrid">ML, DL or hybrid</a><a href="#notebooks">Notebooks</a><a href="#frontend">Frontend</a><a href="#review">Review</a>
+  </nav>
+</header>
+
+<section id="pipeline">
+  <div class="sec-head"><span class="eyebrow">Methodology</span><h2>Six steps from raw X-rays to a working demo</h2>
+  <p class="muted">Highlighted boxes are what the first notebook (v1) covered. The thesis notebooks 00–12 now cover every step for pneumonia, and the disease notebooks D1–D4 repeat steps 1–4 for TB, nodule/mass and all three together.</p></div>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 500" role="img" aria-label="Methodology: four data sources feed preprocessing, patient-level split and label hiding, three model groups, three-level evaluation, optimization and a web demo">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g class="wire">
+    <path d="M216 102H236M216 182H236M216 262H236M216 342H236M236 102V342"/>
+    <path d="M236 222H254" marker-end="url(#arr)"/>
+    <path d="M432 222H470" marker-end="url(#arr)"/>
+    <path d="M648 222H668M668 112V312"/>
+    <path d="M668 112H686" marker-end="url(#arr)"/><path d="M668 212H686" marker-end="url(#arr)"/><path d="M668 312H686" marker-end="url(#arr)"/>
+    <path d="M864 112H884M864 212H884M864 312H884M884 112V312"/>
+    <path d="M884 222H902" marker-end="url(#arr)"/>
+    <path d="M992 302V330" marker-end="url(#arr)"/>
+    <path d="M992 388V416" marker-end="url(#arr)"/>
+  </g>
+  <text class="n" x="16" y="44">DATA</text><text class="n" x="256" y="44">STEP 1</text><text class="n" x="472" y="44">STEP 2</text><text class="n" x="688" y="44">STEP 3</text><text class="n" x="904" y="44">STEPS 4–6</text>
+  <g><rect class="box on" x="16" y="70" width="200" height="64" rx="8"/><text class="t" x="30" y="96">Kermany pediatric</text><text class="s" x="30" y="116">5,856 · 3-class · anchor</text></g>
+  <g><rect class="box" x="16" y="150" width="200" height="64" rx="8"/><text class="t" x="30" y="176">RSNA binary subset</text><text class="s" x="30" y="196">14,863 · binary · main set</text></g>
+  <g><rect class="box" x="16" y="230" width="200" height="64" rx="8"/><text class="t" x="30" y="256">Your hospital</text><text class="s" x="30" y="276">~600 · unlabeled + test</text></g>
+  <g><rect class="box" x="16" y="310" width="200" height="64" rx="8"/><text class="t" x="30" y="336">Epic Chittagong (BD)</text><text class="s" x="30" y="356">3,355 · external test</text></g>
+  <g><rect class="box on" x="256" y="142" width="176" height="160" rx="8"/><text class="t" x="270" y="168">Preprocess</text>
+    <text class="s" x="270" y="192">DICOM → PNG</text><text class="s" x="270" y="212">de-identify</text><text class="s" x="270" y="232">remove duplicates</text><text class="s" x="270" y="252">resize, cache 256 px</text><text class="s" x="270" y="272">CLAHE (ablation)</text></g>
+  <g><rect class="box on" x="472" y="142" width="176" height="160" rx="8"/><text class="t" x="486" y="168">Split, hide labels</text>
+    <text class="s" x="486" y="192">by patient, stratified</text><text class="s" x="486" y="212">keep 5–20% labels</text><text class="s" x="486" y="232">rest → unlabeled pool</text><text class="s" x="486" y="252">val + test frozen</text><text class="s" x="486" y="272">leakage check</text></g>
+  <g><rect class="box on" x="688" y="76" width="176" height="72" rx="8"/><text class="t" x="702" y="102">Supervised baseline</text><text class="s" x="702" y="124">labels only, 7 backbones</text></g>
+  <g><rect class="box on" x="688" y="176" width="176" height="72" rx="8"/><text class="t" x="702" y="202">FixMatch</text><text class="s" x="702" y="224">+ Mean Teacher, FreeMatch</text></g>
+  <g><rect class="box" x="688" y="276" width="176" height="72" rx="8"/><text class="t" x="702" y="302">Proposed</text><text class="s" x="702" y="324">CXR backbone + calibration</text></g>
+  <g><rect class="box on" x="904" y="142" width="176" height="160" rx="8"/><text class="t" x="918" y="168">4 · Evaluate</text>
+    <text class="s" x="918" y="192">internal test split</text><text class="s" x="918" y="212">cross-dataset</text><text class="s" x="918" y="232">external: local + BD</text><text class="s" x="918" y="252">AUROC, sens, spec</text><text class="s" x="918" y="272">ECE, McNemar, CI</text></g>
+  <g><rect class="box" x="904" y="332" width="176" height="56" rx="8"/><text class="t" x="918" y="356">5 · Optimize, select</text><text class="s" x="918" y="376">Optuna on validation</text></g>
+  <g><rect class="box on" x="904" y="418" width="176" height="56" rx="8"/><text class="t" x="918" y="442">6 · Export, web demo</text><text class="s" x="918" y="462">registry + FastAPI</text></g>
+</svg>
+    <div class="legend"><span><i class="sw on"></i>in notebook v1</span><span><i class="sw"></i>thesis notebooks 00–12 (RSNA + local pool) and disease notebooks D1–D4</span></div>
+  </div>
+  <p class="muted">Disease order: start with pneumonia, then add TB, then nodule/mass as the X-ray sign of possible lung cancer. One rule protects your results: an image goes either into an unlabeled pool or into a test set, never both. Your hospital's labeled test images and the Epic Chittagong test folder are used only in step 4.</p>
+</section>
+
+<section id="design">
+  <div class="sec-head"><span class="eyebrow">Study design</span><h2>From research question to evidence</h2>
+  <p class="muted">Diagrams of the Methodology and Experimental Design doc. Read them in order: what we test, on which data, when, and how the data is kept clean. Anything marked as a suggestion is my proposal, not an established finding.</p></div>
+  <h3>1 · Research logic</h3>
+  <p class="muted">Each hypothesis has one experiment that can prove it wrong, and one kind of evidence that decides it. E2 is the main experiment; E0 must pass before anything else counts. H6 is my suggestion, added with the hybrid models.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 614" role="img" aria-label="Research logic: the problem leads to one main question, six hypotheses, the experiment that tests each, and the statistical evidence for each; five supporting experiments below">
+  <defs><marker id="arrD1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M206 278H234" marker-end="url(#arrD1)"/><path class="wire" d="M436 278H451M451 83V473"/><path class="wire" d="M451 83H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 83H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 83H934" marker-end="url(#arrD1)"/><path class="wire" d="M451 161H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 161H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 161H934" marker-end="url(#arrD1)"/><path class="wire" d="M451 239H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 239H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 239H934" marker-end="url(#arrD1)"/><path class="wire" d="M451 317H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 317H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 317H934" marker-end="url(#arrD1)"/><path class="wire" d="M451 395H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 395H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 395H934" marker-end="url(#arrD1)"/><path class="wire" d="M451 473H464" marker-end="url(#arrD1)"/><path class="wire" d="M734 473H764" marker-end="url(#arrD1)"/><path class="wire" d="M906 473H934" marker-end="url(#arrD1)"/></g>
+  <text class="n" x="16" y="34">PROBLEM</text>
+  <text class="n" x="236" y="34">MAIN QUESTION</text>
+  <text class="n" x="466" y="34">HYPOTHESES</text>
+  <text class="n" x="766" y="34">EXPERIMENT</text>
+  <text class="n" x="936" y="34">EVIDENCE</text>
+  <rect class="box" x="16" y="52" width="190" height="452" rx="8"/>
+  <text class="t" x="30" y="80">The problem</text>
+  <text class="s" x="30" y="100">Public-data models</text>
+  <text class="s" x="30" y="119">lose accuracy at</text>
+  <text class="s" x="30" y="138">new hospitals.</text>
+  <text class="s" x="30" y="176">Bangladeshi hospitals</text>
+  <text class="s" x="30" y="195">have few labeled</text>
+  <text class="s" x="30" y="214">X-rays but many</text>
+  <text class="s" x="30" y="233">unlabeled ones.</text>
+  <rect class="box on" x="236" y="52" width="200" height="452" rx="8"/>
+  <text class="t" x="250" y="80">Main question</text>
+  <text class="s" x="250" y="100">Can unlabeled local</text>
+  <text class="s" x="250" y="119">X-rays, used with</text>
+  <text class="s" x="250" y="138">semi-supervised</text>
+  <text class="s" x="250" y="157">learning, shrink the</text>
+  <text class="s" x="250" y="176">public-to-local gap?</text>
+  <text class="s" x="250" y="214">How many images</text>
+  <text class="s" x="250" y="233">and labels does</text>
+  <text class="s" x="250" y="252">that take?</text>
+  <rect class="box" x="466" y="52" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="78">H1 · Public → local drop</text>
+  <text class="s" x="480" y="98">local AUROC lower than public</text>
+  <rect class="box on" x="766" y="52" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="78">E1 · gap</text>
+  <text class="s" x="780" y="98">6 runs, 5 test sets</text>
+  <rect class="box" x="936" y="52" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="78">AUROC drop</text>
+  <text class="s" x="950" y="98">95% CI per test set</text>
+  <rect class="box" x="466" y="130" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="156">H2 · Local unlabeled pool helps</text>
+  <text class="s" x="480" y="176">+ local pool beats public-only</text>
+  <rect class="box on" x="766" y="130" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="156">E2 · main</text>
+  <text class="s" x="780" y="176">5 seeds, 10 runs</text>
+  <rect class="box" x="936" y="130" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="156">Paired DeLong</text>
+  <text class="s" x="950" y="176">Wilcoxon on seeds</text>
+  <rect class="box" x="466" y="208" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="234">H3 · Gain grows with pool size</text>
+  <text class="s" x="480" y="254">0 → 150 → 300 → 450, then levels off</text>
+  <rect class="box on" x="766" y="208" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="234">E3 · dose</text>
+  <text class="s" x="780" y="254">pool 0 to 450</text>
+  <rect class="box" x="936" y="208" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="234">Spearman trend</text>
+  <text class="s" x="950" y="254">AUROC vs pool size</text>
+  <rect class="box" x="466" y="286" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="312">H4 · Smart labels beat random</text>
+  <text class="s" x="480" y="332">100 uncertain &gt; 100 random images</text>
+  <rect class="box" x="766" y="286" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="312">E4 · labels</text>
+  <text class="s" x="780" y="332">entropy vs random</text>
+  <rect class="box" x="936" y="286" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="312">Paired by seed</text>
+  <text class="s" x="950" y="332">compared with E2</text>
+  <rect class="box" x="466" y="364" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="390">H5 · Over-confident, but fixable</text>
+  <text class="s" x="480" y="410">temperature scaling lowers ECE</text>
+  <rect class="box on" x="766" y="364" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="390">E5 · calibration</text>
+  <text class="s" x="780" y="410">no new training</text>
+  <rect class="box" x="936" y="364" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="390">ECE, Brier</text>
+  <text class="s" x="950" y="410">reliability diagram</text>
+  <rect class="box" x="466" y="442" width="268" height="62" rx="8"/>
+  <text class="t" x="480" y="468">H6 · FixMatch beats a cheap hybrid</text>
+  <text class="s" x="480" y="488">vs label spreading, same local pool</text>
+  <rect class="box" x="766" y="442" width="140" height="62" rx="8"/>
+  <text class="t" x="780" y="468">E10 · hybrid</text>
+  <text class="s" x="780" y="488">frozen features, CPU</text>
+  <rect class="box" x="936" y="442" width="152" height="62" rx="8"/>
+  <text class="t" x="950" y="468">Paired DeLong</text>
+  <text class="s" x="950" y="488">difference, 95% CI</text>
+  <text class="n" x="16" y="530">SUPPORTING EXPERIMENTS: CHECK THE PIPELINE AND EXPLAIN THE RESULT</text>
+  <rect class="box on" x="16" y="542" width="204" height="56" rx="8"/>
+  <text class="t" x="30" y="566">E0 · Replicate DT-SC</text>
+  <text class="s" x="30" y="586">pipeline check, run first</text>
+  <rect class="box" x="233" y="542" width="204" height="56" rx="8"/>
+  <text class="t" x="247" y="566">E6 · Threshold τ</text>
+  <text class="s" x="247" y="586">τ from 0.80 to 0.98</text>
+  <rect class="box" x="450" y="542" width="204" height="56" rx="8"/>
+  <text class="t" x="464" y="566">E7 · Preprocessing</text>
+  <text class="s" x="464" y="586">CLAHE, lung crop, flip</text>
+  <rect class="box dash" x="667" y="542" width="204" height="56" rx="8"/>
+  <text class="t" x="681" y="566">E8 · Backbones</text>
+  <text class="s" x="681" y="586">CNNs vs transformers</text>
+  <rect class="box" x="884" y="542" width="204" height="56" rx="8"/>
+  <text class="t" x="898" y="566">E9 · Image quality</text>
+  <text class="s" x="898" y="586">noise, blur, JPEG</text>
+</svg>
+    <div class="legend"><span><i class="sw on"></i>must do (minimum for the defense)</span><span><i class="sw "></i>should do</span><span><i class="sw dash"></i>could do if time allows</span></div>
+  </div>
+  <h3>2 · Which data each experiment may touch</h3>
+  <p class="muted">Read down a column to see what one experiment uses. The local test row is never trained on; the highlighted column is the main experiment. E5 and E9 train nothing and re-use the E2 models. E10 (hybrid models) uses the same partitions as E1 and E2.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 470" role="img" aria-label="Data partition matrix: for each of ten experiments, which partitions are used as labeled training, unlabeled training, validation or test">
+  <defs><marker id="arrD2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g></g>
+  <rect class="colhi" x="492" y="14" width="74" height="444" rx="6"/>
+  <text class="t" x="381" y="36" text-anchor="middle">E0</text>
+  <text class="s" x="381" y="54" text-anchor="middle">must</text>
+  <text class="t" x="455" y="36" text-anchor="middle">E1</text>
+  <text class="s" x="455" y="54" text-anchor="middle">must</text>
+  <text class="t" x="529" y="36" text-anchor="middle">E2</text>
+  <text class="s" x="529" y="54" text-anchor="middle">must</text>
+  <text class="t" x="603" y="36" text-anchor="middle">E3</text>
+  <text class="s" x="603" y="54" text-anchor="middle">must</text>
+  <text class="t" x="677" y="36" text-anchor="middle">E4</text>
+  <text class="s" x="677" y="54" text-anchor="middle">should</text>
+  <text class="t" x="751" y="36" text-anchor="middle">E5</text>
+  <text class="s" x="751" y="54" text-anchor="middle">must</text>
+  <text class="t" x="825" y="36" text-anchor="middle">E6</text>
+  <text class="s" x="825" y="54" text-anchor="middle">should</text>
+  <text class="t" x="899" y="36" text-anchor="middle">E7</text>
+  <text class="s" x="899" y="54" text-anchor="middle">should</text>
+  <text class="t" x="973" y="36" text-anchor="middle">E8</text>
+  <text class="s" x="973" y="54" text-anchor="middle">could</text>
+  <text class="t" x="1047" y="36" text-anchor="middle">E9</text>
+  <text class="s" x="1047" y="54" text-anchor="middle">should</text>
+  <text class="n" x="16" y="88">TRAINING</text>
+  <path class="grid" d="M16 130H1088"/>
+  <text class="t" x="28" y="118">RSNA labeled <tspan class="s">· 1–20% of train</tspan></text>
+  <circle class="empty" cx="381" cy="113" r="2.2"/>
+  <rect class="chip kL" x="441.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="455" y="117" text-anchor="middle">L</text>
+  <rect class="chip kL" x="515.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="529" y="117" text-anchor="middle">L</text>
+  <rect class="chip kL" x="589.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="603" y="117" text-anchor="middle">L</text>
+  <rect class="chip kL" x="663.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="677" y="117" text-anchor="middle">L</text>
+  <circle class="empty" cx="751" cy="113" r="2.2"/>
+  <rect class="chip kL" x="811.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="825" y="117" text-anchor="middle">L</text>
+  <rect class="chip kL" x="885.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="899" y="117" text-anchor="middle">L</text>
+  <rect class="chip kL" x="959.0" y="102" width="28" height="22" rx="5"/><text class="ct kL" x="973" y="117" text-anchor="middle">L</text>
+  <circle class="empty" cx="1047" cy="113" r="2.2"/>
+  <path class="grid" d="M16 164H1088"/>
+  <text class="t" x="28" y="152">RSNA unlabeled <tspan class="s">· rest of train</tspan></text>
+  <circle class="empty" cx="381" cy="147" r="2.2"/>
+  <rect class="chip kU" x="441.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="455" y="151" text-anchor="middle">U</text>
+  <rect class="chip kU" x="515.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="529" y="151" text-anchor="middle">U</text>
+  <rect class="chip kU" x="589.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="603" y="151" text-anchor="middle">U</text>
+  <rect class="chip kU" x="663.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="677" y="151" text-anchor="middle">U</text>
+  <circle class="empty" cx="751" cy="147" r="2.2"/>
+  <rect class="chip kU" x="811.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="825" y="151" text-anchor="middle">U</text>
+  <rect class="chip kU" x="885.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="899" y="151" text-anchor="middle">U</text>
+  <rect class="chip kU" x="959.0" y="136" width="28" height="22" rx="5"/><text class="ct kU" x="973" y="151" text-anchor="middle">U</text>
+  <circle class="empty" cx="1047" cy="147" r="2.2"/>
+  <path class="grid" d="M16 198H1088"/>
+  <text class="t" x="28" y="186">Local pool <tspan class="s">· ~450 images</tspan></text>
+  <circle class="empty" cx="381" cy="181" r="2.2"/>
+  <circle class="empty" cx="455" cy="181" r="2.2"/>
+  <rect class="chip kU" x="515.0" y="170" width="28" height="22" rx="5"/><text class="ct kU" x="529" y="185" text-anchor="middle">U</text>
+  <rect class="chip kU" x="589.0" y="170" width="28" height="22" rx="5"/><text class="ct kU" x="603" y="185" text-anchor="middle">U</text>
+  <rect class="chip kL" x="657.0" y="170" width="40" height="22" rx="5"/><text class="ct kL" x="677" y="185" text-anchor="middle">L+U</text>
+  <circle class="empty" cx="751" cy="181" r="2.2"/>
+  <rect class="chip kU" x="811.0" y="170" width="28" height="22" rx="5"/><text class="ct kU" x="825" y="185" text-anchor="middle">U</text>
+  <rect class="chip kU" x="885.0" y="170" width="28" height="22" rx="5"/><text class="ct kU" x="899" y="185" text-anchor="middle">U</text>
+  <circle class="empty" cx="973" cy="181" r="2.2"/>
+  <circle class="empty" cx="1047" cy="181" r="2.2"/>
+  <path class="grid" d="M16 232H1088"/>
+  <text class="t" x="28" y="220">Kermany <tspan class="s">· official split</tspan></text>
+  <rect class="chip kX" x="351.0" y="204" width="60" height="22" rx="5"/><text class="ct kX" x="381" y="219" text-anchor="middle">L U V T</text>
+  <rect class="chip kT" x="441.0" y="204" width="28" height="22" rx="5"/><text class="ct kT" x="455" y="219" text-anchor="middle">T</text>
+  <circle class="empty" cx="529" cy="215" r="2.2"/>
+  <circle class="empty" cx="603" cy="215" r="2.2"/>
+  <circle class="empty" cx="677" cy="215" r="2.2"/>
+  <circle class="empty" cx="751" cy="215" r="2.2"/>
+  <circle class="empty" cx="825" cy="215" r="2.2"/>
+  <circle class="empty" cx="899" cy="215" r="2.2"/>
+  <circle class="empty" cx="973" cy="215" r="2.2"/>
+  <circle class="empty" cx="1047" cy="215" r="2.2"/>
+  <text class="n" x="16" y="250">TUNING</text>
+  <path class="grid" d="M16 292H1088"/>
+  <text class="t" x="28" y="280">RSNA validation <tspan class="s">· tuning, threshold, temperature</tspan></text>
+  <circle class="empty" cx="381" cy="275" r="2.2"/>
+  <rect class="chip kV" x="441.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="455" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="515.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="529" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="589.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="603" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="663.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="677" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="737.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="751" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="811.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="825" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="885.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="899" y="279" text-anchor="middle">V</text>
+  <rect class="chip kV" x="959.0" y="264" width="28" height="22" rx="5"/><text class="ct kV" x="973" y="279" text-anchor="middle">V</text>
+  <circle class="empty" cx="1047" cy="275" r="2.2"/>
+  <text class="n" x="16" y="310">TEST SETS · FROZEN BEFORE TRAINING</text>
+  <path class="grid" d="M16 352H1088"/>
+  <text class="t" x="28" y="340">RSNA internal test <tspan class="s">· same source as training</tspan></text>
+  <circle class="empty" cx="381" cy="335" r="2.2"/>
+  <rect class="chip kT" x="441.0" y="324" width="28" height="22" rx="5"/><text class="ct kT" x="455" y="339" text-anchor="middle">T</text>
+  <circle class="empty" cx="529" cy="335" r="2.2"/>
+  <circle class="empty" cx="603" cy="335" r="2.2"/>
+  <circle class="empty" cx="677" cy="335" r="2.2"/>
+  <rect class="chip kT" x="737.0" y="324" width="28" height="22" rx="5"/><text class="ct kT" x="751" y="339" text-anchor="middle">T</text>
+  <circle class="empty" cx="825" cy="335" r="2.2"/>
+  <rect class="chip kT" x="885.0" y="324" width="28" height="22" rx="5"/><text class="ct kT" x="899" y="339" text-anchor="middle">T</text>
+  <rect class="chip kT" x="959.0" y="324" width="28" height="22" rx="5"/><text class="ct kT" x="973" y="339" text-anchor="middle">T</text>
+  <circle class="empty" cx="1047" cy="335" r="2.2"/>
+  <path class="grid" d="M16 386H1088"/>
+  <rect class="rowhi" x="16" y="352" width="1072" height="34" rx="4"/>
+  <text class="t" x="28" y="374">Local test <tspan class="s">· 150, radiologist-labeled</tspan></text>
+  <circle class="empty" cx="381" cy="369" r="2.2"/>
+  <rect class="chip kT" x="441.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="455" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="515.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="529" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="589.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="603" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="663.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="677" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="737.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="751" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="811.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="825" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="885.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="899" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="959.0" y="358" width="28" height="22" rx="5"/><text class="ct kT" x="973" y="373" text-anchor="middle">T</text>
+  <rect class="chip kT" x="1027.0" y="358" width="40" height="22" rx="5"/><text class="ct kT" x="1047" y="373" text-anchor="middle">T*</text>
+  <path class="grid" d="M16 420H1088"/>
+  <text class="t" x="28" y="408">Epic Chittagong test <tspan class="s">· 2,713 images</tspan></text>
+  <circle class="empty" cx="381" cy="403" r="2.2"/>
+  <rect class="chip kT" x="441.0" y="392" width="28" height="22" rx="5"/><text class="ct kT" x="455" y="407" text-anchor="middle">T</text>
+  <circle class="empty" cx="529" cy="403" r="2.2"/>
+  <circle class="empty" cx="603" cy="403" r="2.2"/>
+  <circle class="empty" cx="677" cy="403" r="2.2"/>
+  <rect class="chip kT" x="737.0" y="392" width="28" height="22" rx="5"/><text class="ct kT" x="751" y="407" text-anchor="middle">T</text>
+  <circle class="empty" cx="825" cy="403" r="2.2"/>
+  <circle class="empty" cx="899" cy="403" r="2.2"/>
+  <circle class="empty" cx="973" cy="403" r="2.2"/>
+  <circle class="empty" cx="1047" cy="403" r="2.2"/>
+  <path class="grid" d="M16 454H1088"/>
+  <text class="t" x="28" y="442">VinDr-CXR <tspan class="s">· if access is granted</tspan></text>
+  <circle class="empty" cx="381" cy="437" r="2.2"/>
+  <rect class="chip kT" x="441.0" y="426" width="28" height="22" rx="5"/><text class="ct kT" x="455" y="441" text-anchor="middle">T</text>
+  <circle class="empty" cx="529" cy="437" r="2.2"/>
+  <circle class="empty" cx="603" cy="437" r="2.2"/>
+  <circle class="empty" cx="677" cy="437" r="2.2"/>
+  <rect class="chip kT" x="737.0" y="426" width="28" height="22" rx="5"/><text class="ct kT" x="751" y="441" text-anchor="middle">T</text>
+  <circle class="empty" cx="825" cy="437" r="2.2"/>
+  <circle class="empty" cx="899" cy="437" r="2.2"/>
+  <circle class="empty" cx="973" cy="437" r="2.2"/>
+  <circle class="empty" cx="1047" cy="437" r="2.2"/>
+</svg>
+    <div class="legend"><span><i class="chipk kL">L</i>labeled training</span><span><i class="chipk kU">U</i>unlabeled training</span><span><i class="chipk kV">V</i>validation: tuning, threshold, temperature</span><span><i class="chipk kT">T</i>test</span><span>T* = degraded copies of the test images</span></div>
+  </div>
+  <h3>3 · Six-month schedule (suggestion)</h3>
+  <p class="muted">A realistic order of work, not a fixed plan: labeling and ethics start on day one because they block the main experiment. Set month 1 once your defense date is known (open question Q7).</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 496" role="img" aria-label="Suggested six-month schedule: setup and labeling in months 1 to 2, the main experiments in months 2 to 4, a Stage B decision at month 4, the web demo in month 5, and writing throughout">
+  <defs><marker id="arrD3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g></g>
+  <text class="t" x="374.5" y="36" text-anchor="middle">Month 1</text>
+  <text class="t" x="503.5" y="36" text-anchor="middle">Month 2</text>
+  <text class="t" x="632.5" y="36" text-anchor="middle">Month 3</text>
+  <text class="t" x="761.5" y="36" text-anchor="middle">Month 4</text>
+  <text class="t" x="890.5" y="36" text-anchor="middle">Month 5</text>
+  <text class="t" x="1019.5" y="36" text-anchor="middle">Month 6</text>
+  <path class="grid" d="M310 48V480"/>
+  <path class="grid" d="M439 48V480"/>
+  <path class="grid" d="M568 48V480"/>
+  <path class="grid" d="M697 48V480"/>
+  <path class="grid" d="M826 48V480"/>
+  <path class="grid" d="M955 48V480"/>
+  <path class="grid" d="M1084 48V480"/>
+  <rect class="stripe" x="16" y="56" width="1072" height="30"/>
+  <text class="s" x="28" y="76">Ethics approval; radiologist labels local test</text>
+  <rect class="bar bW" x="312" y="63" width="189.5" height="16" rx="4"/>
+  <text class="s" x="28" y="106">Data pipeline, EDA, leakage checks</text>
+  <rect class="bar bG" x="312" y="93" width="189.5" height="16" rx="4"/>
+  <rect class="stripe" x="16" y="116" width="1072" height="30"/>
+  <text class="s" x="28" y="136">E0 · replicate the master paper</text>
+  <rect class="bar bA" x="408.75" y="123" width="157.25" height="16" rx="4"/>
+  <text class="s" x="28" y="166">E1 · public-to-local gap</text>
+  <rect class="bar bA" x="570" y="153" width="60.5" height="16" rx="4"/>
+  <rect class="stripe" x="16" y="176" width="1072" height="30"/>
+  <text class="s" x="28" y="196">E2 main + E3 dose–response</text>
+  <rect class="bar bA" x="634.5" y="183" width="125.0" height="16" rx="4"/>
+  <text class="s" x="28" y="226">E4 · label budget (radiologist time)</text>
+  <rect class="bar bS" x="763.5" y="213" width="60.5" height="16" rx="4"/>
+  <rect class="stripe" x="16" y="236" width="1072" height="30"/>
+  <text class="s" x="28" y="256">E5 calibration + E9 robustness</text>
+  <rect class="bar bA" x="795.75" y="243" width="60.5" height="16" rx="4"/>
+  <text class="s" x="28" y="286">E6–E8 · ablations and backbones</text>
+  <rect class="bar bS" x="763.5" y="273" width="125.0" height="16" rx="4"/>
+  <rect class="stripe" x="16" y="296" width="1072" height="30"/>
+  <text class="s" x="28" y="316">Stage B: D2–D4 (TB, nodule, 3 diseases)</text>
+  <rect class="bar bD" x="860.25" y="303" width="92.75" height="16" rx="4"/>
+  <text class="s" x="28" y="346">Web demo with the best models</text>
+  <rect class="bar bG" x="892.5" y="333" width="92.75" height="16" rx="4"/>
+  <rect class="stripe" x="16" y="356" width="1072" height="30"/>
+  <text class="s" x="28" y="376">Thesis writing</text>
+  <rect class="bar bW" x="441" y="363" width="641" height="16" rx="4"/>
+  <text class="s" x="28" y="406">Paper draft</text>
+  <rect class="bar bW" x="957" y="393" width="125" height="16" rx="4"/>
+  <text class="t" x="28" y="450">Milestones</text>
+  <path class="ms" d="M503.5 436L511.5 444L503.5 452L495.5 444Z"/>
+  <text class="s" x="503.5" y="474" text-anchor="middle">test sets frozen</text>
+  <path class="ms" d="M761.5 436L769.5 444L761.5 452L753.5 444Z"/>
+  <text class="s" x="761.5" y="474" text-anchor="middle">main result (E2)</text>
+  <path class="ms" d="M826.0 436L834.0 444L826.0 452L818.0 444Z"/>
+  <text class="s" x="838.0" y="449" text-anchor="start">Stage B decision</text>
+  <path class="ms" d="M1084.0 436L1092.0 444L1084.0 452L1076.0 444Z"/>
+  <text class="s" x="1072.0" y="449" text-anchor="end">submit</text>
+</svg>
+    <div class="legend"><span><i class="sw bA"></i>must-do experiments</span><span><i class="sw bS"></i>should-do experiments</span><span><i class="sw bG"></i>data and engineering</span><span><i class="sw bW"></i>approvals, labeling, writing</span><span><i class="sw bD"></i>optional Stage B</span></div>
+  </div>
+  <h3>4 · Leakage control and frozen test sets</h3>
+  <p class="muted">The order matters: test sets are frozen at step 4 and opened once at step 7. Each step has a check that must print the value shown before the next step starts.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 380" role="img" aria-label="Leakage-control protocol in eight steps: build manifest, remove duplicates, split by patient, freeze test sets, tune on validation, train all seeds, open tests once, report; test sets stay locked during steps five and six">
+  <defs><marker id="arrD4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M266 79H288" marker-end="url(#arrD4)"/><path class="wire" d="M540 79H562" marker-end="url(#arrD4)"/><path class="wire" d="M814 79H836" marker-end="url(#arrD4)"/><path class="wire" d="M266 255H288" marker-end="url(#arrD4)"/><path class="wire" d="M540 255H562" marker-end="url(#arrD4)"/><path class="wire" d="M814 255H836" marker-end="url(#arrD4)"/><path class="wire" d="M963 138V166H141V194" marker-end="url(#arrD4)"/></g>
+  <rect class="box" x="16" y="20" width="250" height="118" rx="8"/>
+  <text class="n" x="30" y="40">STEP 1</text>
+  <text class="t" x="30" y="62">Build manifest</text>
+  <text class="s" x="30" y="82">path, source, patient ID</text>
+  <text class="s" x="30" y="101">and label for every image</text>
+  <text class="m" x="30" y="124">✓ one row per image</text>
+  <rect class="box" x="290" y="20" width="250" height="118" rx="8"/>
+  <text class="n" x="304" y="40">STEP 2</text>
+  <text class="t" x="304" y="62">Remove duplicates</text>
+  <text class="s" x="304" y="82">perceptual hash across all</text>
+  <text class="s" x="304" y="101">datasets, distance ≤ 5</text>
+  <text class="m" x="304" y="124">✓ duplicates = 0</text>
+  <rect class="box" x="564" y="20" width="250" height="118" rx="8"/>
+  <text class="n" x="578" y="40">STEP 3</text>
+  <text class="t" x="578" y="62">Split by patient</text>
+  <text class="s" x="578" y="82">StratifiedGroupKFold;</text>
+  <text class="s" x="578" y="101">no patient in two sets</text>
+  <text class="m" x="578" y="124">✓ patient overlap = 0</text>
+  <rect class="box warnb" x="838" y="20" width="250" height="118" rx="8"/>
+  <text class="n" x="852" y="40">STEP 4</text>
+  <text class="t" x="852" y="62">Freeze test sets</text>
+  <text class="s" x="852" y="82">save split files with</text>
+  <text class="s" x="852" y="101">SHA-256; never edit again</text>
+  <text class="m" x="852" y="124">✓ hash checked every run</text>
+  <rect class="box" x="16" y="196" width="250" height="118" rx="8"/>
+  <text class="n" x="30" y="216">STEP 5</text>
+  <text class="t" x="30" y="238">Tune on validation</text>
+  <text class="s" x="30" y="258">20 Optuna trials,</text>
+  <text class="s" x="30" y="277">seed 0, every method equal</text>
+  <text class="m" x="30" y="300">✓ test files not loaded</text>
+  <rect class="box on" x="290" y="196" width="250" height="118" rx="8"/>
+  <text class="n" x="304" y="216">STEP 6</text>
+  <text class="t" x="304" y="238">Train all seeds</text>
+  <text class="s" x="304" y="258">settings frozen;</text>
+  <text class="s" x="304" y="277">3 seeds (E2: 5 seeds)</text>
+  <text class="m" x="304" y="300">✓ same budget per method</text>
+  <rect class="box warnb" x="564" y="196" width="250" height="118" rx="8"/>
+  <text class="n" x="578" y="216">STEP 7</text>
+  <text class="t" x="578" y="238">Open test sets once</text>
+  <text class="s" x="578" y="258">RSNA test, local 150,</text>
+  <text class="s" x="578" y="277">Epic Chittagong, VinDr</text>
+  <text class="m" x="578" y="300">✓ no changes after this</text>
+  <rect class="box" x="838" y="196" width="250" height="118" rx="8"/>
+  <text class="n" x="852" y="216">STEP 8</text>
+  <text class="t" x="852" y="238">Report</text>
+  <text class="s" x="852" y="258">mean ± SD, 95% CI,</text>
+  <text class="s" x="852" y="277">paired tests, Holm</text>
+  <text class="m" x="852" y="300">✓ every number reproducible</text>
+  <rect class="band" x="16" y="330" width="522" height="34" rx="6"/>
+  <text class="bt" x="30" y="352">Test sets locked: tuning and training code cannot read them</text>
+</svg>
+    <div class="legend"><span><i class="sw warnb"></i>test-set events</span><span><i class="sw on"></i>training</span></div>
+  </div>
+</section>
+
+<section id="reliability">
+  <div class="sec-head"><span class="eyebrow">Methods and reliability</span><h2>How each result is produced and defended</h2>
+  <p class="muted">The method itself, then the four things that make a result believable: statistics, explainability checks, reproducibility and an honest list of threats.</p></div>
+  <h3>5 · One FixMatch training step</h3>
+  <p class="muted">This is the semi-supervised method of notebook v1. Unlabeled images only teach the model when it is already confident (τ = 0.95) on an easy view; the hard view must then agree. Defaults follow Sohn et al., NeurIPS 2020.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 346" role="img" aria-label="One FixMatch training step: labeled images give a supervised loss; unlabeled images get a pseudo-label from the weak view when confidence is at least tau, and the strong view is trained to match it; the losses are combined, the student is updated and an EMA teacher copy is kept for evaluation">
+  <defs><marker id="arrD5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M186 70H214" marker-end="url(#arrD5)"/><path class="wire" d="M366 70H394" marker-end="url(#arrD5)"/><path class="wire" d="M566 70H598" marker-end="url(#arrD5)"/><path class="wire" d="M186 180H214" marker-end="url(#arrD5)"/><path class="wire" d="M366 180H394" marker-end="url(#arrD5)"/><path class="wire" d="M566 180H598" marker-end="url(#arrD5)"/><path class="wire" d="M186 290H214" marker-end="url(#arrD5)"/><path class="wire" d="M366 290H394" marker-end="url(#arrD5)"/><path class="wire" d="M566 290H598" marker-end="url(#arrD5)"/><path class="wire" d="M700 210V258" marker-end="url(#arrD5)"/><path class="wire" d="M800 70H828" marker-end="url(#arrD5)"/><path class="wire" d="M800 290H815V120H828" marker-end="url(#arrD5)"/><path class="wire" d="M959 150V178" marker-end="url(#arrD5)"/><path class="wire" d="M959 236V264" marker-end="url(#arrD5)"/></g>
+  <text class="n" x="16" y="26">INPUT</text>
+  <text class="n" x="216" y="26">AUGMENT</text>
+  <text class="n" x="396" y="26">MODEL</text>
+  <text class="n" x="600" y="26">LOSSES</text>
+  <text class="n" x="830" y="26">UPDATE</text>
+  <rect class="box" x="16" y="40" width="170" height="60" rx="8"/>
+  <text class="t" x="30" y="66">Labeled batch</text>
+  <text class="s" x="30" y="86">16 images + labels</text>
+  <rect class="box on" x="16" y="150" width="170" height="170" rx="8"/>
+  <text class="t" x="30" y="176">Unlabeled batch</text>
+  <text class="s" x="30" y="196">48 images:</text>
+  <text class="s" x="30" y="215">RSNA unlabeled</text>
+  <text class="s" x="30" y="234">(+ local pool</text>
+  <text class="s" x="30" y="253">in E2–E4, E6–E7)</text>
+  <rect class="box" x="216" y="40" width="150" height="60" rx="8"/>
+  <text class="t" x="230" y="66">Weak aug</text>
+  <text class="s" x="230" y="86">crop, ±10° rotate</text>
+  <rect class="box" x="216" y="150" width="150" height="60" rx="8"/>
+  <text class="t" x="230" y="176">Weak aug</text>
+  <text class="s" x="230" y="196">same as above</text>
+  <rect class="box" x="216" y="260" width="150" height="60" rx="8"/>
+  <text class="t" x="230" y="286">Strong aug</text>
+  <text class="s" x="230" y="306">RandAugment + erase</text>
+  <rect class="box" x="396" y="40" width="170" height="280" rx="8"/>
+  <text class="t" x="410" y="70">Student model</text>
+  <text class="s" x="410" y="90">DenseNet-121</text>
+  <text class="s" x="410" y="109">one set of weights</text>
+  <text class="s" x="410" y="128">for all three views</text>
+  <text class="s" x="410" y="166">weak unlabeled view:</text>
+  <text class="s" x="410" y="185">no gradient</text>
+  <rect class="box" x="600" y="40" width="200" height="60" rx="8"/>
+  <text class="t" x="614" y="66">Supervised loss Ls</text>
+  <text class="s" x="614" y="86">cross-entropy vs label</text>
+  <rect class="box warnb" x="600" y="150" width="200" height="60" rx="8"/>
+  <text class="t" x="614" y="176">Confidence ≥ τ ?</text>
+  <text class="s" x="614" y="196">τ = 0.95; below τ: masked</text>
+  <rect class="box" x="600" y="260" width="200" height="60" rx="8"/>
+  <text class="t" x="614" y="286">Unsupervised loss Lu</text>
+  <text class="s" x="614" y="306">strong view vs pseudo-label</text>
+  <text class="m" x="708" y="241">pseudo-label ŷ</text>
+  <rect class="box on" x="830" y="40" width="258" height="110" rx="8"/>
+  <text class="t" x="844" y="66">Total loss</text>
+  <text class="s" x="844" y="86">L = Ls + λ · Lu</text>
+  <text class="s" x="844" y="105">λ ramps from 0 to 1 over</text>
+  <text class="s" x="844" y="124">the first 10% of steps</text>
+  <rect class="box" x="830" y="180" width="258" height="56" rx="8"/>
+  <text class="t" x="844" y="206">AdamW update</text>
+  <text class="s" x="844" y="226">student weights only</text>
+  <rect class="box" x="830" y="266" width="258" height="64" rx="8"/>
+  <text class="t" x="844" y="290">EMA teacher (0.999)</text>
+  <text class="s" x="844" y="310">used for validation, test, app</text>
+</svg>
+  </div>
+  <h3>6 · Statistics: from runs to a claim</h3>
+  <p class="muted">A result is reported as a difference with its confidence interval. The primary endpoint, local test AUROC, is fixed before any experiment so we cannot pick the best-looking metric afterwards.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 296" role="img" aria-label="Statistics pipeline: repeated seeded runs give predictions on frozen test sets; each model gets metrics with bootstrap confidence intervals, pairs of models get DeLong and McNemar tests, differences are summarized across seeds with a Wilcoxon test, Holm correction is applied, and effect sizes are reported with confidence intervals">
+  <defs><marker id="arrD6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M196 150H224" marker-end="url(#arrD6)"/><path class="wire" d="M406 150H421M421 81V225"/><path class="wire" d="M421 81H434" marker-end="url(#arrD6)"/><path class="wire" d="M421 225H434" marker-end="url(#arrD6)"/><path class="wire" d="M656 81H671M656 225H671M671 81V225"/><path class="wire" d="M671 150H684" marker-end="url(#arrD6)"/><path class="wire" d="M876 150H891V71H904" marker-end="url(#arrD6)"/><path class="wire" d="M997 126V168" marker-end="url(#arrD6)"/></g>
+  <rect class="box" x="16" y="80" width="180" height="140" rx="8"/>
+  <text class="t" x="30" y="108">Repeated runs</text>
+  <text class="s" x="30" y="128">3 seeds (E2: 5)</text>
+  <text class="s" x="30" y="147">a seed fixes labels,</text>
+  <text class="s" x="30" y="166">init and data order</text>
+  <rect class="box" x="226" y="80" width="180" height="140" rx="8"/>
+  <text class="t" x="240" y="108">Predictions</text>
+  <text class="s" x="240" y="128">probabilities on each</text>
+  <text class="s" x="240" y="147">frozen test set;</text>
+  <text class="s" x="240" y="166">threshold fixed on</text>
+  <text class="s" x="240" y="185">validation</text>
+  <rect class="box" x="436" y="16" width="220" height="130" rx="8"/>
+  <text class="t" x="450" y="44">Each model alone</text>
+  <text class="s" x="450" y="64">AUROC, PR-AUC</text>
+  <text class="s" x="450" y="83">Sens, Spec, F1, MCC</text>
+  <text class="s" x="450" y="102">ECE, Brier</text>
+  <text class="s" x="450" y="121">95% CI: 2,000 bootstraps</text>
+  <rect class="box" x="436" y="170" width="220" height="110" rx="8"/>
+  <text class="t" x="450" y="198">Model A vs model B</text>
+  <text class="s" x="450" y="218">same test images:</text>
+  <text class="s" x="450" y="237">DeLong (AUROC)</text>
+  <text class="s" x="450" y="256">McNemar (errors)</text>
+  <rect class="box on" x="686" y="80" width="190" height="140" rx="8"/>
+  <text class="t" x="700" y="108">Across seeds</text>
+  <text class="s" x="700" y="128">difference per seed</text>
+  <text class="s" x="700" y="147">mean ± SD, 95% CI</text>
+  <text class="s" x="700" y="166">Wilcoxon signed-rank</text>
+  <rect class="box" x="906" y="16" width="182" height="110" rx="8"/>
+  <text class="t" x="920" y="44">Holm correction</text>
+  <text class="s" x="920" y="64">within each</text>
+  <text class="s" x="920" y="83">experiment</text>
+  <rect class="box on" x="906" y="170" width="182" height="110" rx="8"/>
+  <text class="t" x="920" y="198">Report</text>
+  <text class="s" x="920" y="218">effect size + CI</text>
+  <text class="s" x="920" y="237">+ adjusted p-value</text>
+  <text class="s" x="920" y="256">never a p-value alone</text>
+</svg>
+  </div>
+  <h3>7 · Explainability and error analysis</h3>
+  <p class="muted">A heatmap is evidence only after it passes step 1. Steps 5 and 6 turn mistakes into findings for the discussion chapter.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 252" role="img" aria-label="Explainability protocol in six steps: sanity check, localization, expert rating and shortcut test establish whether the maps can be trusted; error gallery and subgroup analysis show where and for whom the model fails">
+  <defs><marker id="arrD7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M178 122H196" marker-end="url(#arrD7)"/><path class="wire" d="M360 122H378" marker-end="url(#arrD7)"/><path class="wire" d="M542 122H560" marker-end="url(#arrD7)"/><path class="wire" d="M724 122H742" marker-end="url(#arrD7)"/><path class="wire" d="M906 122H924" marker-end="url(#arrD7)"/><path class="wire" d="M16 34V40H726V34"/><path class="wire" d="M744 34V40H1088V34"/></g>
+  <rect class="box warnb" x="16" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="30" y="72">STEP 1</text>
+  <text class="t" x="30" y="94">Sanity check</text>
+  <text class="s" x="30" y="114">randomize weights;</text>
+  <text class="s" x="30" y="133">maps must change</text>
+  <text class="s" x="30" y="152">(Adebayo 2018)</text>
+  <rect class="box" x="198" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="212" y="72">STEP 2</text>
+  <text class="t" x="212" y="94">Localization</text>
+  <text class="s" x="212" y="114">pointing game on</text>
+  <text class="s" x="212" y="133">RSNA opacity boxes;</text>
+  <text class="s" x="212" y="152">hit rate + 95% CI</text>
+  <rect class="box" x="380" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="394" y="72">STEP 3</text>
+  <text class="t" x="394" y="94">Expert rating</text>
+  <text class="s" x="394" y="114">radiologist rates</text>
+  <text class="s" x="394" y="133">50 right + 50 wrong,</text>
+  <text class="s" x="394" y="152">blind to confidence</text>
+  <rect class="box" x="562" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="576" y="72">STEP 4</text>
+  <text class="t" x="576" y="94">Shortcut test</text>
+  <text class="s" x="576" y="114">mask the lungs:</text>
+  <text class="s" x="576" y="133">AUROC should fall</text>
+  <text class="s" x="576" y="152">to about 0.5</text>
+  <rect class="box on" x="744" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="758" y="72">STEP 5</text>
+  <text class="t" x="758" y="94">Error gallery</text>
+  <text class="s" x="758" y="114">FN and FP sorted by</text>
+  <text class="s" x="758" y="133">view, age, devices,</text>
+  <text class="s" x="758" y="152">image quality</text>
+  <rect class="box on" x="926" y="52" width="162" height="140" rx="8"/>
+  <text class="n" x="940" y="72">STEP 6</text>
+  <text class="t" x="940" y="94">Subgroups</text>
+  <text class="s" x="940" y="114">AUROC by sex and</text>
+  <text class="s" x="940" y="133">age group, with</text>
+  <text class="s" x="940" y="152">95% CI</text>
+  <text class="n" x="16" y="24">CAN WE TRUST THE HEATMAPS?</text>
+  <text class="n" x="744" y="24">WHERE AND FOR WHOM DOES IT FAIL?</text>
+  <text class="wt" x="16" y="222">If the maps barely change after step 1, stop: do not show Grad-CAM as evidence.</text>
+  <text class="s" x="16" y="242">In the thesis, always show the heatmap beside the original X-ray and the radiologist’s rating.</text>
+</svg>
+  </div>
+  <h3>8 · Reproducibility chain</h3>
+  <p class="muted">Every thesis number traces back to a commit, a config file, a data hash and a seed. The web demo loads the same registry the tables are built from.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 318" role="img" aria-label="Reproducibility chain: git commit, YAML config, data manifest with hashes and pinned requirements feed a seeded run; the tracker logs it; the model registry feeds the web demo and make_tables.py feeds the thesis; anyone can re-run any table with one command">
+  <defs><marker id="arrD8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M216 43H231"/><path class="wire" d="M216 109H231"/><path class="wire" d="M216 175H231"/><path class="wire" d="M216 241H231"/><path class="wire" d="M231 43V241"/><path class="wire" d="M231 142H244" marker-end="url(#arrD8)"/><path class="wire" d="M436 142H464" marker-end="url(#arrD8)"/><path class="wire" d="M656 142H671M671 76V208"/><path class="wire" d="M671 76H684" marker-end="url(#arrD8)"/><path class="wire" d="M671 208H684" marker-end="url(#arrD8)"/><path class="wire" d="M876 76H904" marker-end="url(#arrD8)"/><path class="wire" d="M876 208H904" marker-end="url(#arrD8)"/><path class="wire dash" d="M997 248V284H341V214" marker-end="url(#arrD8)"/></g>
+  <rect class="box" x="16" y="16" width="200" height="54" rx="8"/>
+  <text class="t" x="30" y="38">Git commit</text>
+  <text class="s" x="30" y="58">hash logged per run</text>
+  <rect class="box" x="16" y="82" width="200" height="54" rx="8"/>
+  <text class="t" x="30" y="104">YAML config</text>
+  <text class="s" x="30" y="124">one per experiment</text>
+  <rect class="box" x="16" y="148" width="200" height="54" rx="8"/>
+  <text class="t" x="30" y="170">Data manifest</text>
+  <text class="s" x="30" y="190">SHA-256 of each split</text>
+  <rect class="box" x="16" y="214" width="200" height="54" rx="8"/>
+  <text class="t" x="30" y="236">requirements.txt</text>
+  <text class="s" x="30" y="256">pinned versions</text>
+  <rect class="box on" x="246" y="72" width="190" height="140" rx="8"/>
+  <text class="t" x="260" y="100">Seeded run</text>
+  <text class="s" x="260" y="120">Kaggle or Colab GPU</text>
+  <text class="s" x="260" y="139">seed fixes labels,</text>
+  <text class="s" x="260" y="158">init, data order</text>
+  <text class="s" x="260" y="177">deterministic cuDNN</text>
+  <rect class="box" x="466" y="72" width="190" height="140" rx="8"/>
+  <text class="t" x="480" y="100">MLflow / TensorBoard</text>
+  <text class="s" x="480" y="120">config + parameters</text>
+  <text class="s" x="480" y="139">curves + metrics</text>
+  <text class="s" x="480" y="158">commit + data hash</text>
+  <rect class="box" x="686" y="36" width="190" height="80" rx="8"/>
+  <text class="t" x="700" y="62">model_registry.json</text>
+  <text class="s" x="700" y="82">weights + val metrics</text>
+  <text class="s" x="700" y="101">default = best val AUROC</text>
+  <rect class="box" x="686" y="168" width="190" height="80" rx="8"/>
+  <text class="t" x="700" y="194">make_tables.py</text>
+  <text class="s" x="700" y="214">tables + figures</text>
+  <text class="s" x="700" y="233">never typed by hand</text>
+  <rect class="box" x="906" y="36" width="182" height="80" rx="8"/>
+  <text class="t" x="920" y="62">Web demo</text>
+  <text class="s" x="920" y="82">upload, predict,</text>
+  <text class="s" x="920" y="101">compare models</text>
+  <rect class="box on" x="906" y="168" width="182" height="80" rx="8"/>
+  <text class="t" x="920" y="194">Thesis + paper</text>
+  <text class="s" x="920" y="214">T1–T8, figures,</text>
+  <text class="s" x="920" y="233">CLAIM, TRIPOD+AI</text>
+  <text class="s" x="669" y="304" text-anchor="middle">Anyone with the repository and the public data can re-run any table with one command</text>
+</svg>
+  </div>
+  <h3>9 · Threats to validity</h3>
+  <p class="muted">Four questions a reviewer will ask, with how the study answers each. Whatever cannot be fully removed goes into the Limitations section.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 492" role="img" aria-label="Threats to validity in four groups, internal, external, construct and statistical, each with the threat and how the study reduces it">
+  <defs><marker id="arrD9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g></g>
+  <rect class="box" x="16" y="16" width="528" height="224" rx="8"/>
+  <text class="n" x="32" y="42">INTERNAL · IS THE EFFECT REAL IN THIS DATA?</text>
+  <text class="t" x="32" y="70">Patient leakage</text>
+  <text class="s" x="32" y="88">→ patient-level splits; patient-overlap and duplicate checks</text>
+  <text class="t" x="32" y="114">Shortcut learning</text>
+  <text class="s" x="32" y="132">→ source-prediction test, pointing game, masked text markers</text>
+  <text class="t" x="32" y="158">Tuning on the test set</text>
+  <text class="s" x="32" y="176">→ validation only, seed 0; test sets opened once</text>
+  <text class="t" x="32" y="202">Other diseases in the local pool</text>
+  <text class="s" x="32" y="220">→ radiologist screens a 50-image sample; composition reported</text>
+  <rect class="box" x="560" y="16" width="528" height="224" rx="8"/>
+  <text class="n" x="576" y="42">EXTERNAL · WILL IT HOLD ELSEWHERE?</text>
+  <text class="t" x="576" y="70">Other hospitals</text>
+  <text class="s" x="576" y="88">→ two Bangladeshi external tests: local 150 + Epic Chittagong</text>
+  <text class="t" x="576" y="114">Adults vs children</text>
+  <text class="s" x="576" y="132">→ each source reported separately; no pooling across ages</text>
+  <text class="t" x="576" y="158">Only one local hospital</text>
+  <text class="s" x="576" y="176">→ stated as a limitation; VinDr-CXR if access arrives</text>
+  <text class="t" x="576" y="202">Poor image quality at local sites</text>
+  <text class="s" x="576" y="220">→ E9 measures the AUROC drop under noise, blur, contrast loss and JPEG</text>
+  <rect class="box" x="16" y="252" width="528" height="224" rx="8"/>
+  <text class="n" x="32" y="278">CONSTRUCT · ARE WE MEASURING THE RIGHT THING?</text>
+  <text class="t" x="32" y="306">Labels differ by dataset</text>
+  <text class="s" x="32" y="324">→ binary harmonization: RSNA opacity, Kermany pneumonia → 1</text>
+  <text class="t" x="32" y="350">Heatmaps can mislead</text>
+  <text class="s" x="32" y="368">→ sanity check before any Grad-CAM is shown</text>
+  <text class="t" x="32" y="394">Accuracy hides errors</text>
+  <text class="s" x="32" y="412">→ sensitivity, specificity, PR-AUC and MCC reported</text>
+  <text class="t" x="32" y="438">Probabilities taken at face value</text>
+  <text class="s" x="32" y="456">→ calibration (ECE, Brier) measured and corrected in E5</text>
+  <rect class="box" x="560" y="252" width="528" height="224" rx="8"/>
+  <text class="n" x="576" y="278">STATISTICAL · IS IT MORE THAN CHANCE?</text>
+  <text class="t" x="576" y="306">Small local test set</text>
+  <text class="s" x="576" y="324">→ at least 50 pneumonia cases; 95% CIs; paired tests</text>
+  <text class="t" x="576" y="350">Many comparisons</text>
+  <text class="s" x="576" y="368">→ one primary endpoint fixed in advance; Holm correction</text>
+  <text class="t" x="576" y="394">Seed-to-seed variance</text>
+  <text class="s" x="576" y="412">→ 3–5 seeds; mean ± SD; Wilcoxon on paired seeds</text>
+  <text class="t" x="576" y="438">Effect without size</text>
+  <text class="s" x="576" y="456">→ AUROC difference with 95% CI, not a p-value alone</text>
+</svg>
+  </div>
+</section>
+
+<section id="paper">
+  <div class="sec-head"><span class="eyebrow">Master paper</span><h2>Replicate DT-SC first</h2>
+  <p class="muted">It is the closest published match to your project: semi-supervised, pneumonia X-rays, 5–20% labels, 16 SSL methods under one protocol, with significance tests. Your first milestone is to reproduce its baseline rows.</p></div>
+  <div class="paper">
+    <div class="card">
+      <p class="cite">Zhang Q., Yang Y., Zu C., Zhang J., Wu X., Zhou J., Wang Y. <i>Judge Like a Real Doctor: Dual Teacher Sample Consistency Framework for Semi-supervised Medical Image Classification.</i> IEEE Transactions on Emerging Topics in Computational Intelligence 9(5): 3364–3375, 2025.</p>
+      <div class="pills"><span class="pill">IEEE TETCI 2025</span><span class="pill">Mean Teacher family</span><span class="pill">Kermany 3-class</span></div>
+      <p>DOI <a href="https://doi.org/10.1109/TETCI.2025.3526498">10.1109/TETCI.2025.3526498</a> · <a href="https://arxiv.org/pdf/2411.03041">Full text (arXiv)</a></p>
+      <div class="tbl"><table>
+        <tr><th>Setting</th><th>Paper</th><th>Notebook 02 (E0)</th></tr>
+        <tr><td>Data</td><td>5,233 train / 200 val / 423 test, 3 classes</td><td>Kaggle folders, 10% of train patients as val</td></tr>
+        <tr><td>Labels</td><td>5, 10, 15, 20%</td><td>20% (change one line)</td></tr>
+        <tr><td>Backbone</td><td>CvT-13, 256 px</td><td>DenseNet-121 (6 others selectable), 224 px</td></tr>
+        <tr><td>Training</td><td>Adam, LR 1e-4, 100 epochs, batch 16 + 48</td><td>AdamW, LR 1e-4, 50 epochs (patience 15), batch 16 + 48, 3 seeds</td></tr>
+        <tr><td>Statistics</td><td>Mean ± SD, paired t-test</td><td>Mean ± SD, bootstrap CI, McNemar</td></tr>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>Target numbers (Table II, 20% labels)</h3>
+      <div class="tbl"><table>
+        <tr><th>Method</th><th class="num">Acc %</th><th class="num">AUC %</th><th class="num">F1 %</th><th class="num">Your v1 run: acc / AUC / F1</th></tr>
+        <tr><td>Supervised, 20%</td><td class="num">87.66</td><td class="num">95.33</td><td class="num">86.52</td><td class="num">87.02 / 95.41 / 85.86</td></tr>
+        <tr><td>Pseudo-label</td><td class="num">88.89</td><td class="num">96.15</td><td class="num">87.99</td><td class="num">—</td></tr>
+        <tr><td>Mean Teacher</td><td class="num">89.75</td><td class="num">96.56</td><td class="num">88.29</td><td class="num">—</td></tr>
+        <tr class="hi"><td>FixMatch</td><td class="num">90.06</td><td class="num">96.12</td><td class="num">89.25</td><td class="num">86.54 / 95.91 / 85.63</td></tr>
+        <tr><td>DT-SC (theirs)</td><td class="num">90.58</td><td class="num">97.74</td><td class="num">89.80</td><td class="num">—</td></tr>
+        <tr><td>Supervised, 100%</td><td class="num">92.27</td><td class="num">97.80</td><td class="num">91.52</td><td class="num">—</td></tr>
+      </table></div>
+      <p class="muted" style="font-size:14px">Pass mark: supervised within about 2 accuracy points of 87.66, and FixMatch above your own supervised run. An exact match is not expected because the backbone differs. Status (13 Nov, one seed): supervised passed; FixMatch not yet, because it stopped at epoch 12 while still changing. Notebook 02 repeats it with 3 seeds and 50 epochs.</p>
+    </div>
+  </div>
+</section>
+
+<section id="related">
+  <div class="sec-head"><span class="eyebrow">Literature review, 2024–2026</span><h2>Q1 and Q2 journal papers on chest X-rays, and the gap you fill</h2>
+  <p class="muted">Twelve papers, all chest X-ray, all in journals ranked Q1 or Q2 by SCImago. Conference papers, preprints, book chapters and Q3 journals are left out. Most semi-supervised papers test on one public dataset with a random split. Very few test on a new population, report calibration or ship a working tool.</p></div>
+
+  <h3>1. Paper comparison</h3>
+  <div class="frame tbl xwide"><table>
+    <tr><th>Paper and DOI</th><th>Journal</th><th>Year</th><th>SJR quartile</th><th>Task</th><th>Method</th><th>Dataset</th><th>Labels used</th><th>Reported result</th><th>Limitation</th><th>What you take from it</th></tr>
+    <tr class="grp"><td colspan="11">Pneumonia</td></tr>
+    <tr class="hi"><td><b>Zhang et al., DT-SC</b><span class="doi"><a href="https://doi.org/10.1109/TETCI.2025.3526498">10.1109/TETCI.2025.3526498</a></span></td><td>IEEE Trans. Emerging Topics in Computational Intelligence</td><td>2025</td><td><span class="tag yes">Q1</span></td><td>Pneumonia 3-class</td><td>Semi-supervised: Mean Teacher + location consistency + contrastive "scatter" teacher</td><td>Kermany, 5,856</td><td>5, 10, 15, 20%</td><td>20%: acc 90.58, AUC 97.74 (FixMatch 90.06 / 96.12)</td><td>Random split, one dataset, no external test</td><td>Master paper; baselines to replicate</td></tr>
+    <tr><td><b>Li et al., FCAT</b><span class="doi"><a href="https://doi.org/10.1016/j.compmedimag.2025.102695">10.1016/j.compmedimag.2025.102695</a></span></td><td>Computerized Medical Imaging and Graphics</td><td>2025</td><td><span class="tag yes">Q1</span></td><td>Pneumonia (+ 2 non-X-ray sets)</td><td>Semi-supervised: teacher–student, multi-scale feature consistency, adversarial perturbation</td><td>Pneumonia Chest X-ray</td><td>Not in abstract</td><td>Competitive with state of the art</td><td>No calibration or external test</td><td>Recent method to compare against</td></tr>
+    <tr><td><b>Alshanketi et al.</b><span class="doi"><a href="https://doi.org/10.1007/s10278-024-01334-0">10.1007/s10278-024-01334-0</a></span></td><td>J. Imaging Informatics in Medicine</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>Pneumonia binary</td><td>Transfer learning, class weighting, Mean Teacher, zero/few-shot</td><td>Kermany, BRAX, CheXpert</td><td>Several, cross-region</td><td>SSL promising on imbalanced data</td><td>Only Mean Teacher; no FixMatch family</td><td>Cross-region testing idea</td></tr>
+    <tr class="grp"><td colspan="11">Tuberculosis</td></tr>
+    <tr><td><b>Wang et al.</b><span class="doi"><a href="https://doi.org/10.1007/s10278-023-00952-4">10.1007/s10278-023-00952-4</a></span></td><td>J. Imaging Informatics in Medicine</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>TB detection</td><td>Semi-supervised: EfficientNetV2 + pseudo-labels on a public unlabeled pool</td><td>3,498 hospital images; Shenzhen 662, Montgomery 138 as tests</td><td>Hospital labels + unlabeled ChestX-ray14</td><td>AUC 0.878 internal; 0.838 Montgomery, 0.806 Shenzhen</td><td>Single hospital; unlabeled pool from another country</td><td>Same recipe as yours; shows the external drop</td></tr>
+    <tr><td><b>Kim et al.</b><span class="doi"><a href="https://doi.org/10.1002/acm2.70626">10.1002/acm2.70626</a></span></td><td>J. Applied Clinical Medical Physics</td><td>2026</td><td><span class="tag yes">Q1</span></td><td>TB detection across sites</td><td>Source-free domain adaptation with ranking-based pseudo-labels</td><td>6 unseen target sites</td><td>Unlabeled target data only</td><td>Higher F1 and AUROC on all target sites</td><td>Needs a trained source model; TB only</td><td>Adapting to a new hospital without its labels</td></tr>
+    <tr class="grp"><td colspan="11">Lung cancer (nodule / mass)</td></tr>
+    <tr><td><b>Sogancioglu et al., NODE21</b><span class="doi"><a href="https://doi.org/10.1109/TMI.2024.3382042">10.1109/TMI.2024.3382042</a></span></td><td>IEEE Trans. Medical Imaging</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>Nodule detection</td><td>Supervised detection + synthetic nodule generation</td><td>NODE21, 4,882</td><td>Full (boxes)</td><td>Challenge results; tests how generated nodules help detection</td><td>Not semi-supervised; detection task</td><td>The X-ray route to lung cancer</td></tr>
+    <tr><td><b>Hermoza et al.</b><span class="doi"><a href="https://doi.org/10.1016/j.compmedimag.2024.102395">10.1016/j.compmedimag.2024.102395</a></span></td><td>Computerized Medical Imaging and Graphics</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>Early tumor localization</td><td>Weakly supervised: survival labels only; Grad-CAM localization</td><td>NLST screening X-rays</td><td>Time-to-death, no boxes</td><td>State-of-the-art C-index and localization on their benchmark</td><td>Needs survival follow-up data</td><td>Cancer signs learned without lesion labels</td></tr>
+    <tr class="grp"><td colspan="11">Multi-label and other chest findings</td></tr>
+    <tr><td><b>Xiao et al., MPC</b><span class="doi"><a href="https://doi.org/10.1109/TMI.2024.3421644">10.1109/TMI.2024.3421644</a></span></td><td>IEEE Trans. Medical Imaging</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>Multi-label findings</td><td>Weak-to-strong pseudo-label consistency at image, feature and batch level</td><td>CheXpert, MIMIC-CXR</td><td>One positive label per image</td><td>Effective on both datasets</td><td>Very large datasets only</td><td>FixMatch idea extended to multi-label</td></tr>
+    <tr><td><b>Wang &amp; Ding, CARD</b><span class="doi"><a href="https://doi.org/10.1007/s11517-026-03697-8">10.1007/s11517-026-03697-8</a></span></td><td>Medical &amp; Biological Engineering &amp; Computing</td><td>2026</td><td><span class="tag must">Q2</span></td><td>Multi-label chest disease</td><td>Semi-supervised curriculum with dynamic thresholds; frontal + lateral views + clinical text</td><td>Multi-view X-rays + clinical text</td><td>Partial</td><td>Macro-AUROC 75.9% (77.0% with text)</td><td>Needs lateral views and text</td><td>Dynamic confidence thresholds</td></tr>
+    <tr><td><b>Thiam et al.</b><span class="doi"><a href="https://doi.org/10.1038/s41598-024-56079-1">10.1038/s41598-024-56079-1</a></span></td><td>Scientific Reports</td><td>2024</td><td><span class="tag yes">Q1</span></td><td>Cardiomegaly</td><td>Semi-supervised heart and lung segmentation → cardiothoracic ratio</td><td>Chest X-rays, cross-domain test</td><td>Few pixel-level labels</td><td>Robust in a cross-domain test</td><td>Different disease; needs some masks</td><td>Interpretable output from SSL</td></tr>
+    <tr class="grp"><td colspan="11">Evaluation and domain shift</td></tr>
+    <tr><td><b>Musa et al.</b><span class="doi"><a href="https://doi.org/10.1038/s41598-025-95390-3">10.1038/s41598-025-95390-3</a></span></td><td>Scientific Reports</td><td>2025</td><td><span class="tag yes">Q1</span></td><td>Cross-population classification</td><td>Supervised adversarial domain adaptation</td><td>X-ray datasets from different populations</td><td>Labeled source and target</td><td>Reduces cross-population performance drop</td><td>Needs target labels</td><td>Motivates aligning public data with your images</td></tr>
+    <tr><td><b>Espis et al.</b><span class="doi"><a href="https://doi.org/10.1038/s41598-025-99000-0">10.1038/s41598-025-99000-0</a></span></td><td>Scientific Reports</td><td>2025</td><td><span class="tag yes">Q1</span></td><td>Pneumonia (+ MRI, OCT tasks)</td><td>Supervised vs self-supervised, repeated over random seeds</td><td>Pneumonia X-rays, mean 1,214 training images</td><td>Varied availability and imbalance</td><td>Supervised beat the SSL paradigms in most small-set experiments</td><td>Few SSL methods tested</td><td>Keep a strong supervised baseline; repeat seeds</td></tr>
+  </table></div>
+  <p class="muted">Quartiles: SCImago SJR 2025 as shown on ResearchJournalRank; Computerized Medical Imaging and Graphics from Researcher.Life (year not stated). Journal metadata from PubMed. Removed for not meeting the Q1/Q2 rule: Joshi et al. (Indian J. Tuberculosis, Q3), and the conference, preprint and book-chapter papers.</p>
+
+  <h3>2. Datasets used in these papers</h3>
+  <div class="frame tbl"><table>
+    <tr><th>Dataset</th><th>Used by</th><th class="num">Images</th><th>Setting in those papers</th><th>For your project</th></tr>
+    <tr><td>Kermany pediatric</td><td>DT-SC, FCAT, Alshanketi et al.</td><td class="num">5,856</td><td>Random split; DT-SC: 5,233 / 200 / 423, 5–20% labeled</td><td><span class="tag must">Use (v1)</span></td></tr>
+    <tr><td>Shenzhen, Montgomery</td><td>Wang et al.</td><td class="num">662, 138</td><td>External TB tests</td><td><span class="tag must">Use (TB test)</span></td></tr>
+    <tr><td>NODE21</td><td>Sogancioglu et al.</td><td class="num">4,882</td><td>Nodule detection and generation</td><td><span class="tag must">Use (v3)</span></td></tr>
+    <tr><td>NIH ChestX-ray14</td><td>Wang et al.</td><td class="num">112,120</td><td>Unlabeled pool for pseudo-labels</td><td><span class="tag risk">Over 20k: reference only</span></td></tr>
+    <tr><td>CheXpert, MIMIC-CXR, BRAX</td><td>Xiao et al., Alshanketi et al.</td><td class="num">over 20,000 each</td><td>Official splits, text-mined labels</td><td><span class="tag risk">Over 20k: reference only</span></td></tr>
+  </table></div>
+
+  <h3>3. Research gaps your project fills</h3>
+  <div class="frame tbl wide"><table>
+    <tr><th>#</th><th>Gap</th><th>Evidence from the review</th><th>How your project fills it</th><th>RQ</th></tr>
+    <tr><td>G1</td><td>One dataset with a random split</td><td>DT-SC uses only Kermany with a random split; Kermany has patients in both train and test</td><td>Patient-level re-split of Kermany plus the RSNA binary subset</td><td>RQ5, RQ10</td></tr>
+    <tr><td>G2</td><td>No external test on a new population</td><td>None of the reviewed papers tests on South Asian X-rays; Wang et al.'s TB AUC fell from 0.878 to 0.806 on Shenzhen</td><td>150 radiologist-labeled local images + Epic Chittagong test folder</td><td>RQ2, RQ5</td></tr>
+    <tr><td>G3</td><td>Small local unlabeled pools untested</td><td>Wang et al. use a large foreign unlabeled pool; Kim et al. adapt with unlabeled target data; no paper measures how many local unlabeled images FixMatch needs</td><td>Add 0, 150, 300, 450 local unlabeled images</td><td>RQ2, RQ9</td></tr>
+    <tr><td>G4</td><td>Methods and backbones not compared under one protocol</td><td>DT-SC compares SSL methods on one backbone; Espis et al. show conclusions depend on set size and label availability</td><td>Same workflow for supervised, SSL and X-ray-pretrained backbones</td><td>RQ3, RQ6, RQ7</td></tr>
+    <tr><td>G5</td><td>Calibration not reported</td><td>No reviewed paper reports ECE or reliability diagrams</td><td>ECE and Brier score before and after temperature scaling</td><td>RQ11</td></tr>
+    <tr><td>G6</td><td>FixMatch threshold not studied</td><td>No Q1/Q2 paper in this review studies the confidence threshold on chest X-rays</td><td>Five-value τ sweep with pseudo-label accuracy curves</td><td>RQ8</td></tr>
+    <tr><td>G7</td><td>Class imbalance handling unclear</td><td>Alshanketi et al. used class weights; no reviewed paper compares imbalance strategies inside SSL</td><td>Class-weighted loss in every run. Comparing imbalance strategies is optional work, not in the thesis plan</td><td>Optional</td></tr>
+    <tr><td>G8</td><td>Gains reported without statistics</td><td>Espis et al. needed repeated seeds to judge supervised vs SSL; most other papers give single numbers without confidence intervals</td><td>Mean ± SD over seeds, 95% CIs, McNemar and DeLong tests</td><td>All</td></tr>
+    <tr><td>G9</td><td>Explanations shown but not validated</td><td>Grad-CAM figures are common but rarely checked against lesion boxes or radiologists</td><td>Pointing game on RSNA boxes + radiologist rating</td><td>RQ4</td></tr>
+    <tr><td>G10</td><td>Preprocessing assumed, not tested</td><td>CLAHE and lung cropping are used by default in many X-ray papers</td><td>Ablation E7: default / CLAHE / lung crop / horizontal flip</td><td>RQ12</td></tr>
+    <tr><td>G11</td><td>No deployable, low-cost tool</td><td>No reviewed paper reports CPU latency or a working app</td><td>Exported model registry + FastAPI web app on a laptop CPU</td><td>RQ14</td></tr>
+    <tr><td>G12</td><td>Semi-supervised lung cancer detection on X-rays nearly absent</td><td>Only Hermoza et al. (weakly supervised) and NODE21 (supervised) cover lung cancer on X-rays</td><td>Notebook D3: supervised vs FixMatch for nodule/mass on NODE21 or the NIH 5% sample</td><td>Stage B</td></tr>
+  </table></div>
+  <div class="card"><h3>Contribution statement</h3><p>A patient-level, multi-dataset benchmark of semi-supervised chest X-ray classification that adds a small local unlabeled pool, tests on unseen Bangladeshi images, reports calibration and statistics, and ships an explainable low-cost web tool.</p></div>
+  <p class="muted">Quartiles change every year; recheck on scimagojr.com before submission and run a systematic search (Scopus, Web of Science, PubMed) with a PRISMA flow diagram.</p>
+</section>
+
+<section id="datasets">
+  <div class="sec-head"><span class="eyebrow">Datasets</span><h2>Detailed dataset table</h2>
+  <p class="muted">Every dataset here is chest X-ray and has 20,000 images or fewer. VinDr-CXR (18,000) is the one dataset that labels all three diseases and comes from a South-East Asian population. The TB Chest X-ray DB reuses RSNA normal images, so it cannot test an RSNA-trained model.</p></div>
+  <div class="frame tbl wide"><table>
+    <tr><th>Dataset</th><th>Image</th><th class="num">Images</th><th>Classes and counts</th><th>Population</th><th>Labeled by</th><th>Split given</th><th>Format</th><th>Access, license</th><th>Your use</th><th>Watch out</th></tr>
+    <tr class="grp"><td colspan="11">Pneumonia</td></tr>
+    <tr class="hi"><td><a href="https://cdn.datasetninja.com/zhang-lab-data-chest-xray"><b>Kermany pediatric</b></a></td><td>X-ray</td><td class="num">5,856</td><td>Normal 1,583 · bacterial 2,780 · viral 1,493</td><td>Children 1–5 y, Guangzhou, China</td><td>Expert physicians</td><td>Train / val (16) / test</td><td>JPEG</td><td>Kaggle <code>paultimothymooney/chest-xray-pneumonia</code>; CC BY 4.0</td><td>v1 anchor replication</td><td class="warn">Patient overlap train/test; tiny val</td></tr>
+    <tr><td><a href="https://arxiv.org/pdf/2012.02238"><b>RSNA Pneumonia, binary subset</b></a></td><td>X-ray</td><td class="num">14,863</td><td>Normal 8,851 · lung opacity 6,012 (opacity boxes)</td><td>Adults, USA</td><td>Radiologists</td><td>None; one image per patient, make your own split</td><td>DICOM 1024 px</td><td>Kaggle competition <code>rsna-pneumonia-detection-challenge</code></td><td>v2 main binary set</td><td>The download has 26,684; keep only these two classes and drop the 11,821 "other abnormal"</td></tr>
+    <tr><td><a href="https://data.mendeley.com/datasets/wndbd5r26y/5"><b>Epic Chittagong</b></a></td><td>X-ray</td><td class="num">3,355</td><td>Normal 1,684 · pneumonia 1,671</td><td>Bangladesh</td><td>Not documented</td><td>Train 642 / test 2,713</td><td>Image files</td><td>Mendeley, CC BY 4.0</td><td>Bangladeshi external test; train folder as unlabeled</td><td class="warn">Check label quality and duplicates</td></tr>
+    <tr class="grp"><td colspan="11">Tuberculosis</td></tr>
+    <tr><td><a href="https://www.frontiersin.org/journals/medicine/articles/10.3389/fmed.2026.1908751/pdf"><b>TBX11K</b></a></td><td>X-ray</td><td class="num">11,200</td><td>Healthy 5,000 · sick non-TB 5,000 · active TB 924 · latent 212 · both 54</td><td>China</td><td>Experts, with TB boxes</td><td>Official train / val / test</td><td>PNG 512 px</td><td>Project page and Kaggle mirrors; cite Liu et al., CVPR 2020</td><td>v3 TB class; "sick non-TB" as hard negatives</td><td>Few latent TB cases</td></tr>
+    <tr><td><a href="https://ieee-dataport.org/documents/tuberculosis-tb-chest-x-ray-database"><b>TB Chest X-ray DB</b></a></td><td>X-ray</td><td class="num">4,200</td><td>Normal 3,500 · TB 700 (public part)</td><td>Mixed sources</td><td>Source datasets</td><td>None</td><td>PNG</td><td>Kaggle <code>tawsifurrahman/tuberculosis-tb-chest-xray-dataset</code></td><td>Extra TB training</td><td class="warn">Draws on RSNA, Shenzhen, Montgomery</td></tr>
+    <tr><td><a href="https://qims.amegroups.org/article/view/5132/html"><b>Shenzhen</b></a></td><td>X-ray</td><td class="num">662</td><td>Normal 326 · TB 336</td><td>Shenzhen, China; includes children</td><td>Clinical readings</td><td>None</td><td>PNG ~3K px</td><td>U.S. National Library of Medicine</td><td>External TB test</td><td>Small</td></tr>
+    <tr><td><a href="https://qims.amegroups.org/article/view/5132/html"><b>Montgomery</b></a></td><td>X-ray</td><td class="num">138</td><td>Normal 80 · TB 58</td><td>Maryland, USA</td><td>Clinical readings</td><td>None</td><td>PNG 4,020 × 4,892</td><td>U.S. National Library of Medicine</td><td>External TB test</td><td>Very small; report CIs</td></tr>
+    <tr class="grp"><td colspan="11">Lung cancer (nodule / mass)</td></tr>
+    <tr><td><a href="https://node21.grand-challenge.org/Data/"><b>NODE21</b></a></td><td>X-ray</td><td class="num">4,882</td><td>With nodules 1,134 (1,476 boxes) · without 3,748</td><td>Mixed (JSRT, PadChest, ChestX-ray14, Open-I)</td><td>Radiologists, boxes</td><td>Train public</td><td>.mha + CSV</td><td>Zenodo record 5548363</td><td>v3 nodule present / absent</td><td>Detection task; use image-level label first</td></tr>
+    <tr><td><a href="https://physics.paperswithcode.com/dataset/jsrt"><b>JSRT</b></a></td><td>X-ray</td><td class="num">247</td><td>Nodule 154 (benign or malignant each) · none 93</td><td>Japan</td><td>Confirmed diagnoses</td><td>None</td><td>2048 px, 12-bit</td><td>JSRT website, free registration</td><td>Small external nodule test</td><td>Also inside NODE21; do not double count</td></tr>
+    <tr class="grp"><td colspan="11">Multi-disease</td></tr>
+    <tr><td><a href="https://physionet.org/content/vindr-cxr/1.0.0/"><b>VinDr-CXR</b></a></td><td>X-ray</td><td class="num">18,000</td><td>Lung tumor, pneumonia, TB, COPD, other, no finding + 22 local labels incl. nodule/mass</td><td>Vietnam (2 hospitals)</td><td>3 radiologists per train image; 5-reader consensus test</td><td>Train 15,000 / test 3,000</td><td>DICOM</td><td>PhysioNet credentialed</td><td>All three diseases; closest population</td><td>Apply for access now</td></tr>
+  </table></div>
+</section>
+
+<section id="local">
+  <div class="sec-head"><span class="eyebrow">Your 600 images</span><h2>How to use them, grow them and research with them</h2>
+  <p class="muted">These 600 X-rays are your project's only images from Bangladeshi patients, which makes them your main source of novelty. They are too few to train on alone, so lock a labeled test part first, use the rest as unlabeled data, and get more labels from a radiologist in small, targeted rounds.</p></div>
+  <ol class="steps">
+    <li><h3>Clean and describe them</h3><p>Remove names from the image and DICOM tags, drop lateral, blank and duplicate images, and record PA/AP view, adult or child, and machine. Ask whether the hospital has the radiology report or final diagnosis for each image; if it does, those become weak labels for free.</p></li>
+    <li><h3>Lock a labeled test set: 150 images</h3><p>Pick 150 at random. A radiologist labels each one: normal, pneumonia, TB, nodule/mass, other (more than one allowed). A second reader on 50 of them gives you inter-reader agreement (Cohen's kappa). These 150 are never used for training or tuning.</p></li>
+    <li><h3>Use the other ~450 as unlabeled data</h3><p>Add them to the FixMatch unlabeled loader next to the public unlabeled images. Run with 0, 150, 300 and 450 of them to see how much they help (RQ2, RQ9).</p></li>
+    <li><h3>Get labels where they help most</h3><p>Score the 450 with the v2 model and ask the radiologist to label the 60–100 images it is least sure about (active learning). Compare against 60–100 picked at random: this is a small, publishable experiment.</p></li>
+    <li><h3>Grow labels with pseudo-labels</h3><p>After semi-supervised training, keep only predictions with confidence ≥ 0.95 as pseudo-labels. Have the radiologist check 30 of them and report pseudo-label accuracy.</p></li>
+    <li><h3>Add more real images</h3><p>Ask the same hospital for another time period, a second hospital for an external test, and add the Epic Chittagong public set (3,355). Real images from new sources count far more than any augmentation.</p></li>
+  </ol>
+  <h3>Unlabeled pools to use (all 20,000 images or fewer)</h3>
+  <div class="frame tbl"><table>
+    <tr><th>When</th><th>Unlabeled pool</th><th class="num">Images</th><th>How to use it</th><th>Answers</th></tr>
+    <tr class="hi"><td><span class="tag must">v1</span></td><td>Kermany training split, labels hidden</td><td class="num">80% of train</td><td>Done by the notebook (<code>LABEL_RATIO</code>)</td><td>RQ1, replication</td></tr>
+    <tr><td><span class="tag must">v2</span></td><td>RSNA binary subset, training split with labels hidden</td><td class="num">80–99% of train</td><td>Same code; label ratios 1, 5, 10, 20%</td><td>RQ1, RQ3, RQ6–8</td></tr>
+    <tr><td><span class="tag must">v2</span></td><td>Your hospital images</td><td class="num">~450</td><td>All 600 minus the 150 labeled test images; add 0, 150, 300, 450</td><td>RQ2, RQ9</td></tr>
+    <tr><td><span class="tag later">Optional</span></td><td>Epic Chittagong <code>train/</code> folder</td><td class="num">642</td><td>Extra Bangladeshi unlabeled images; keep its <code>test/</code> folder (2,713) for testing</td><td>RQ2</td></tr>
+    <tr><td><span class="tag later">D2, D4</span></td><td>TBX11K test folder (its labels were never released)</td><td class="num">all of it</td><td>Unlabeled TB-domain pool for FixMatch; loaded by notebooks D2 and D4</td><td>Stage B</td></tr>
+    <tr><td><span class="tag later">Later</span></td><td>VinDr-CXR training images, labels ignored</td><td class="num">15,000</td><td>Contains many other diseases, so FixMatch may learn wrong pseudo-labels (open-set). Only as a separate experiment after the thesis</td><td>After thesis</td></tr>
+  </table></div>
+  <div class="frame tbl"><table>
+    <tr><th>Way to increase data</th><th>What it adds</th><th>Counts as new data?</th><th>Cost</th><th>When</th></tr>
+    <tr><td>Radiologist labels (test 150 + active 60–100)</td><td>Trusted local labels</td><td><span class="tag yes">Yes</span></td><td>Radiologist hours</td><td>Weeks 3–8</td></tr>
+    <tr><td>Hospital reports as weak labels</td><td>Noisy labels for many images</td><td><span class="tag yes">Yes, as weak labels</span></td><td>Admin request</td><td>Now</td></tr>
+    <tr><td>Semi-supervised learning on the ~450</td><td>Learning from unlabeled images</td><td><span class="tag yes">Yes, as unlabeled</span></td><td>GPU time</td><td>v2</td></tr>
+    <tr><td>Public unlabeled pools</td><td>Thousands of unlabeled X-rays</td><td><span class="tag yes">Yes, as unlabeled</span></td><td>Download</td><td>v2–v3</td></tr>
+    <tr><td>Pseudo-labels (confidence ≥ 0.95)</td><td>Model-made labels</td><td><span class="tag risk">Only with spot checks</span></td><td>Low</td><td>v2</td></tr>
+    <tr><td>Augmentation (rotate, crop, contrast)</td><td>Variety during training</td><td><span class="tag risk">No</span></td><td>Free</td><td>Always, on the fly</td></tr>
+    <tr><td>Synthetic images (GAN / diffusion)</td><td>Extra rare-class examples</td><td><span class="tag risk">No; training only</span></td><td>High</td><td>Optional, papers 2–3</td></tr>
+  </table></div>
+  <div class="note"><b>Do not report augmented copies as dataset size.</b> "600 images augmented to 6,000" adds no new patients, and reviewers treat it as a weakness. Report 600 real images and describe augmentation as part of training. Never put augmented or synthetic images in a test set.</div>
+</section>
+
+<section id="models">
+  <div class="sec-head"><span class="eyebrow">Deep learning models</span><h2>Which models to run</h2>
+  <p class="muted">One main backbone carries the thesis; the others answer one side question each. Every model runs inside the same supervised and FixMatch code, so one setting changes it. Parameter counts are for a 3-class head, measured with torchvision.</p></div>
+  <div class="frame tbl wide"><table>
+    <tr><th>Model</th><th>Family</th><th class="num">Params</th><th>Pretrained on</th><th>Why include it</th><th>Where</th><th>Priority</th></tr>
+    <tr class="grp"><td colspan="7">Backbones (set <code>BACKBONE</code>)</td></tr>
+    <tr class="hi"><td><b>DenseNet-121</b></td><td>CNN</td><td class="num">6.9 M</td><td>ImageNet</td><td>Standard chest X-ray backbone since CheXNet; used for every main experiment</td><td>all notebooks</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>MobileNetV3-Large</b></td><td>CNN, mobile</td><td class="num">4.2 M</td><td>ImageNet</td><td>Fast model for the web app on a laptop CPU</td><td>08 (E8), 12</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>TorchXRayVision DenseNet-121</b></td><td>CNN, X-ray pretrained</td><td class="num">~7 M</td><td>Several public chest X-ray datasets</td><td>X-ray features instead of ImageNet features</td><td>08 (E8), 09 (E10)</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>EfficientNetV2-S</b></td><td>CNN</td><td class="num">20.1 M</td><td>ImageNet</td><td>Strong accuracy per compute</td><td>08 (E8)</td><td><span class="tag later">Could</span></td></tr>
+    <tr><td><b>ConvNeXt-Tiny</b></td><td>Modern CNN</td><td class="num">27.8 M</td><td>ImageNet</td><td>CNN designed like a transformer</td><td>08 (E8)</td><td><span class="tag later">Could</span></td></tr>
+    <tr><td><b>Swin-T</b></td><td>Transformer</td><td class="num">27.5 M</td><td>ImageNet</td><td>CNN vs transformer with few labels</td><td>08 (E8)</td><td><span class="tag later">Could</span></td></tr>
+    <tr><td><b>ResNet-50, EfficientNet-B0</b></td><td>CNN</td><td class="num">23.5 M, 4.0 M</td><td>ImageNet</td><td>Common baselines; selectable in the disease notebooks</td><td>D1–D4</td><td><span class="tag later">Could</span></td></tr>
+    <tr><td><b>RAD-DINO</b></td><td>ViT-B, X-ray pretrained</td><td class="num">~86 M</td><td>Chest X-rays</td><td>Frozen feature extractor for the hybrid models only</td><td>09 (E10), optional</td><td><span class="tag later">Could</span></td></tr>
+    <tr class="grp"><td colspan="7">Learning methods</td></tr>
+    <tr class="hi"><td><b>Supervised only</b></td><td>Baseline</td><td class="num">—</td><td>—</td><td>Lower bound with few labels; upper bound with all labels</td><td>all notebooks</td><td><span class="tag must">Must</span></td></tr>
+    <tr class="hi"><td><b>FixMatch</b></td><td>Pseudo-label + consistency</td><td class="num">—</td><td>—</td><td>Standard semi-supervised baseline in the master paper; the method of the main experiment</td><td>all notebooks</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>Hybrid: frozen X-ray features + classical ML</b></td><td>Logistic regression, SVM, XGBoost, label spreading</td><td class="num">—</td><td>—</td><td>Cheap competitor to FixMatch (H6)</td><td>09 (E10)</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>Pseudo-Label, Mean Teacher</b></td><td>Self-training; consistency</td><td class="num">—</td><td>—</td><td>Reference methods from the master paper's table</td><td>08, optional switch</td><td><span class="tag later">Could</span></td></tr>
+  </table></div>
+  <p class="muted">Minimum set for the defense: DenseNet-121 with supervised and FixMatch training in experiments E0–E3 and E5, about 30 training runs. Add MobileNetV3 for the demo. The earlier plan of five backbones at two label budgets, FreeMatch and a new "proposed" method is no longer required: the contribution is the measured effect of local unlabeled images (H2, H3), not a new algorithm.</p>
+</section>
+
+<section id="hybrid">
+  <div class="sec-head"><span class="eyebrow">ML, DL or hybrid?</span><h2>Which model families make the methodology stronger</h2>
+  <p class="muted">An analysis of what the reviewed semi-supervised papers actually use, which families are worth adding, and how to add them without breaking the fixed protocol. Rows marked <b>Suggestion</b> are my proposal; everything else is from a cited paper.</p></div>
+
+  <div class="note"><b>Short answer.</b> Keep deep semi-supervised learning (FixMatch) as the core. Add two cheap <b>hybrid</b> routes, a frozen pretrained encoder with a classical classifier, and the same encoder with classical semi-supervised learning, as strong baselines. Use classical ML on handcrafted features only as a floor. The value is not a higher accuracy: it is a fair answer to <i>"is expensive end-to-end semi-supervised training needed, or do cheap methods on good features do as well on local data?"</i></div>
+
+  <h3>1 · What the reviewed papers use</h3>
+  <p class="muted">The twelve Q1/Q2 papers from the literature review, plus two Q1 papers on pretrained X-ray features. Model family is taken from each paper's method description.</p>
+  <div class="frame tbl wide"><table>
+    <tr><th>Paper</th><th>Model family</th><th>How unlabeled data is used</th><th>Lesson for your model choice</th></tr>
+    <tr class="grp"><td colspan="4">Deep semi-supervised (end-to-end)</td></tr>
+    <tr class="hi"><td><b>Zhang et al., DT-SC</b> (IEEE TETCI, 2025)<span class="doi">10.1109/TETCI.2025.3526498</span></td><td>DL, teacher–student</td><td>Mean Teacher consistency + location and contrastive teachers</td><td>Best SSL designs are DL teacher–student; FixMatch is its baseline, so yours is comparable</td></tr>
+    <tr><td><b>Li et al., FCAT</b> (CMIG, 2025)<span class="doi">10.1016/j.compmedimag.2025.102695</span></td><td>DL, teacher–student</td><td>Multi-scale feature consistency + adversarial perturbation</td><td>Gains come from consistency design, not from adding a classical classifier</td></tr>
+    <tr><td><b>Xiao et al., MPC</b> (IEEE TMI, 2024)<span class="doi">10.1109/TMI.2024.3421644</span></td><td>DL, pseudo-label consistency</td><td>Weak-to-strong pseudo-labels (FixMatch idea)</td><td>FixMatch family scales to harder tasks</td></tr>
+    <tr><td><b>Wang et al.</b> (JIIM, 2024)<span class="doi">10.1007/s10278-023-00952-4</span></td><td>DL, self-training</td><td>Pseudo-labels on a public unlabeled pool</td><td>Closest design to yours; external AUC fell 0.878 → 0.806</td></tr>
+    <tr><td><b>Alshanketi et al.</b> (JIIM, 2024)<span class="doi">10.1007/s10278-024-01334-0</span></td><td>DL, transfer learning + Mean Teacher</td><td>Mean Teacher across regions</td><td>Pretrained features + simple SSL is a reasonable cross-region baseline</td></tr>
+    <tr class="grp"><td colspan="4">Hybrid elements that do appear</td></tr>
+    <tr><td><b>Thiam et al.</b> (Sci Rep, 2024)<span class="doi">10.1038/s41598-024-56079-1</span></td><td>DL segmentation → clinical rule</td><td>Semi-supervised heart and lung masks</td><td>A DL + rule hybrid gives an interpretable output (cardiothoracic ratio)</td></tr>
+    <tr><td><b>Wang &amp; Ding, CARD</b> (MBEC, 2026)<span class="doi">10.1007/s11517-026-03697-8</span></td><td>DL, multimodal (image + text)</td><td>Curriculum with dynamic thresholds</td><td>Text helped (75.9 → 77.0% macro-AUROC), but you have no reports, so not applicable</td></tr>
+    <tr class="grp"><td colspan="4">Domain adaptation and baselines</td></tr>
+    <tr><td><b>Kim et al.</b> (JACMP, 2026)<span class="doi">10.1002/acm2.70626</span></td><td>DL, source-free adaptation</td><td>Ranking-based pseudo-labels on unlabeled target sites</td><td>Unlabeled target-site data helps; supports your local pool</td></tr>
+    <tr><td><b>Musa et al.</b> (Sci Rep, 2025)<span class="doi">10.1038/s41598-025-95390-3</span></td><td>DL, adversarial adaptation</td><td>None (needs target labels)</td><td>Population shift is real; your setting has no target labels</td></tr>
+    <tr class="hi"><td><b>Espis et al.</b> (Sci Rep, 2025)<span class="doi">10.1038/s41598-025-99000-0</span></td><td>Supervised DL vs self-supervised</td><td>Self-supervised pretraining</td><td>A strong supervised baseline often wins on small sets: every new family must beat it, not a weak one</td></tr>
+    <tr class="grp"><td colspan="4">Pretrained X-ray features (evidence for hybrid A and B)</td></tr>
+    <tr class="hi"><td><b>Sellergren et al.</b> (Radiology, 2022)<span class="doi">10.1148/radiol.212482</span></td><td>X-ray embeddings + small task models</td><td>Contrastive pretraining on chest X-rays</td><td>Up to 688× fewer labels than ImageNet transfer; TB AUC 0.95 from 45 images (RSNA summary)</td></tr>
+    <tr class="hi"><td><b>Pérez-García et al., RAD-DINO</b> (Nature Machine Intelligence, 2025)<span class="doi">10.1038/s42256-024-00965-w</span></td><td>Self-supervised X-ray encoder</td><td>Image-only self-supervision</td><td>Image-only X-ray encoder matches or beats text-supervised ones; a strong frozen feature source</td></tr>
+  </table></div>
+  <div class="grid2">
+    <div class="card"><h3>What the evidence says</h3><ul class="clean">
+      <li>All 12 reviewed papers are deep-learning methods. None uses a classical ML classifier as its main method.</li>
+      <li>The hybrids that appear add a clinical rule (Thiam) or a second input type (CARD), not an SVM or XGBoost on top of a CNN.</li>
+      <li>Pretrained X-ray features can need far fewer labels (Sellergren; RAD-DINO), which is exactly your low-label setting.</li>
+      <li>Espis et al.: always keep a strong supervised baseline with repeated seeds.</li>
+    </ul></div>
+    <div class="card"><h3>What the evidence does not say</h3><ul class="clean">
+      <li>A web search found CNN + SVM / XGBoost pneumonia papers mainly in journals below Q2, mostly on Kermany with random splits. Their high accuracies are not used as evidence here.</li>
+      <li>None of the 12 reviewed papers compares end-to-end FixMatch with classical semi-supervised learning on frozen X-ray features. That comparison is open (<b>Suggestion</b>: confirm with a systematic search before claiming it).</li>
+    </ul></div>
+  </div>
+
+  <h3>2 · Candidate model families</h3>
+  <div class="frame tbl xwide"><table>
+    <tr><th>Family</th><th>What it is, in plain words</th><th>In your pipeline</th><th>What it adds</th><th>Risk</th><th>Evidence</th><th>Verdict</th></tr>
+    <tr><td><b>Classical ML on handcrafted features</b></td><td>Hand-designed texture and edge numbers per image, then a decision-tree model</td><td>HOG + LBP + GLCM → random forest, XGBoost</td><td>A floor: shows how much deep features add</td><td>Weak on X-rays; reviewers may see it as filler</td><td>Suggestion</td><td><span class="tag later">Could</span> one table row</td></tr>
+    <tr class="hi"><td><b>Hybrid A: frozen encoder + classical classifier</b></td><td>A pretrained network turns each X-ray into a vector once; a small classifier learns from the vectors</td><td>DenseNet-121 (ImageNet), TorchXRayVision, RAD-DINO → logistic regression, SVM, XGBoost</td><td>Very label-efficient, runs on CPU in seconds, easy to calibrate</td><td>Cannot adapt the features to local images</td><td>Sellergren 2022; RAD-DINO 2025</td><td><span class="tag yes">Should</span> add as baseline</td></tr>
+    <tr class="hi"><td><b>Hybrid B: frozen encoder + classical semi-supervised learning</b></td><td>Same vectors; unlabeled images get labels from their labeled neighbours (label spreading) or from confident predictions (self-training)</td><td>scikit-learn <code>LabelSpreading</code>, <code>SelfTrainingClassifier</code>, with RSNA + local pool</td><td>A cheap competitor to FixMatch that also uses your 450 local images</td><td>Neighbour graphs can spread errors when classes overlap</td><td>Methods established in ML; untested in this setting (Suggestion)</td><td><span class="tag yes">Should</span> third arm in E2</td></tr>
+    <tr><td><b>DL supervised fine-tuning</b></td><td>All network weights trained on labeled images only</td><td>Already in notebook v1</td><td>The baseline every method must beat</td><td>—</td><td>Espis 2025</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>DL semi-supervised (FixMatch, Mean Teacher)</b></td><td>All weights trained on labeled and unlabeled images</td><td>Already in notebook v1</td><td>Features adapt to the local pool</td><td>Needs GPU; sensitive to τ</td><td>DT-SC 2025; MPC 2024; Wang 2024</td><td><span class="tag must">Must</span> core</td></tr>
+    <tr><td><b>X-ray pretrained encoder + FixMatch</b></td><td>FixMatch starting from TorchXRayVision or RAD-DINO weights instead of ImageNet</td><td>E8 backbone swap</td><td>Combines good starting features with local adaptation</td><td>RAD-DINO is large (~86 M) for Kaggle</td><td>RAD-DINO 2025; Sellergren 2022</td><td><span class="tag yes">Should</span> in E8</td></tr>
+    <tr><td><b>Ensemble</b></td><td>Average the probabilities of several trained models</td><td>Best hybrid + best FixMatch, or 3 seeds</td><td>Often better calibration and robustness; no new training</td><td>Slower inference; harder to explain</td><td>Lakshminarayanan et al., NeurIPS 2017 (deep ensembles)</td><td><span class="tag later">Could</span> in E5</td></tr>
+    <tr><td><b>CNN–transformer architecture hybrids</b></td><td>One network mixing convolution and attention layers</td><td>Not added</td><td>Little beyond Swin-T, already in E8</td><td>Data-hungry; no Q1/Q2 SSL chest X-ray evidence in the review</td><td>—</td><td><span class="tag risk">Skip</span></td></tr>
+    <tr><td><b>CNN features + SVM as "the proposed model"</b></td><td>Stacking a classifier on a CNN and claiming novelty from accuracy</td><td>Not added</td><td>—</td><td>Not a research contribution; common in low-ranked venues</td><td>Your brief: no novelty from accuracy alone</td><td><span class="tag risk">Avoid</span></td></tr>
+  </table></div>
+
+  <h3>3 · Proposed methodology: five routes, one protocol</h3>
+  <p class="muted">Every route sees the same frozen splits, label budgets and seeds, and is judged by the same metrics, including compute cost. The hybrid routes cost minutes on a CPU once features are saved.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 462" role="img" aria-label="Five model routes under one protocol: handcrafted features with random forest or XGBoost; a frozen pretrained encoder with a classical classifier or classical semi-supervised learning; and end-to-end deep learning, supervised or FixMatch; all go to the same evaluation, with an optional ensemble">
+  <defs><marker id="arrH1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g><path class="wire" d="M186 232H201M201 52V367"/><path class="wire" d="M201 52H214" marker-end="url(#arrH1)"/><path class="wire" d="M201 187H214" marker-end="url(#arrH1)"/><path class="wire" d="M201 367H214" marker-end="url(#arrH1)"/><path class="wire" d="M436 52H474" marker-end="url(#arrH1)"/><path class="wire" d="M436 187H456M456 142V232"/><path class="wire" d="M456 142H474" marker-end="url(#arrH1)"/><path class="wire" d="M456 232H474" marker-end="url(#arrH1)"/><path class="wire" d="M436 367H456M456 322V412"/><path class="wire" d="M456 322H474" marker-end="url(#arrH1)"/><path class="wire" d="M456 412H474" marker-end="url(#arrH1)"/><path class="wire" d="M726 52H746"/><path class="wire" d="M726 142H746"/><path class="wire" d="M726 232H746"/><path class="wire" d="M726 322H746"/><path class="wire" d="M726 412H746"/><path class="wire" d="M746 52V412"/><path class="wire" d="M746 232H764" marker-end="url(#arrH1)"/><path class="wire" d="M927 314V352" marker-end="url(#arrH1)"/></g>
+  <text class="n" x="16" y="14">DATA</text>
+  <text class="n" x="216" y="14">REPRESENTATION</text>
+  <text class="n" x="476" y="14">LEARNER</text>
+  <text class="n" x="766" y="14">SAME EVALUATION FOR ALL</text>
+  <rect class="box" x="16" y="150" width="170" height="164" rx="8"/>
+  <text class="t" x="30" y="178">Frozen splits</text>
+  <text class="s" x="30" y="198">same patients,</text>
+  <text class="s" x="30" y="217">same labels,</text>
+  <text class="s" x="30" y="236">same seeds,</text>
+  <text class="s" x="30" y="255">same label budgets</text>
+  <rect class="box dash" x="216" y="20" width="220" height="64" rx="8"/>
+  <text class="t" x="230" y="46">Handcrafted features</text>
+  <text class="s" x="230" y="66">HOG, LBP, texture</text>
+  <rect class="box" x="216" y="110" width="220" height="154" rx="8"/>
+  <text class="t" x="230" y="138">Frozen pretrained encoder</text>
+  <text class="s" x="230" y="158">ImageNet DenseNet-121</text>
+  <text class="s" x="230" y="177">TorchXRayVision</text>
+  <text class="s" x="230" y="196">RAD-DINO</text>
+  <text class="s" x="230" y="215">features saved once</text>
+  <rect class="box on" x="216" y="290" width="220" height="154" rx="8"/>
+  <text class="t" x="230" y="318">End-to-end network</text>
+  <text class="s" x="230" y="338">DenseNet-121 (main)</text>
+  <text class="s" x="230" y="357">all weights trained</text>
+  <text class="s" x="230" y="376">same backbones as E8</text>
+  <rect class="box dash" x="476" y="20" width="250" height="64" rx="8"/>
+  <text class="t" x="490" y="46">Random forest / XGBoost</text>
+  <text class="s" x="490" y="66">Tier 0 · floor baseline · CPU</text>
+  <rect class="box" x="476" y="110" width="250" height="64" rx="8"/>
+  <text class="t" x="490" y="136">Logistic regression / SVM</text>
+  <text class="s" x="490" y="156">Hybrid A · labels only · CPU</text>
+  <rect class="box" x="476" y="200" width="250" height="64" rx="8"/>
+  <text class="t" x="490" y="226">Self-training, label spreading</text>
+  <text class="s" x="490" y="246">Hybrid B · + unlabeled pool · CPU</text>
+  <rect class="box on" x="476" y="290" width="250" height="64" rx="8"/>
+  <text class="t" x="490" y="316">Supervised fine-tuning</text>
+  <text class="s" x="490" y="336">DL baseline · GPU</text>
+  <rect class="box on" x="476" y="380" width="250" height="64" rx="8"/>
+  <text class="t" x="490" y="406">FixMatch ± local pool</text>
+  <text class="s" x="490" y="426">DL semi-supervised · main · GPU</text>
+  <rect class="box on" x="766" y="150" width="322" height="164" rx="8"/>
+  <text class="t" x="780" y="178">One protocol, one table</text>
+  <text class="s" x="780" y="198">AUROC with 95% CI, DeLong vs FixMatch</text>
+  <text class="s" x="780" y="217">sensitivity, specificity, PR-AUC, MCC</text>
+  <text class="s" x="780" y="236">ECE and Brier (calibration)</text>
+  <text class="s" x="780" y="255">GPU-hours and CPU ms per image</text>
+  <rect class="box dash" x="766" y="354" width="322" height="70" rx="8"/>
+  <text class="t" x="780" y="382">Optional ensemble</text>
+  <text class="s" x="780" y="402">average the best hybrid and DL model</text>
+</svg>
+    <div class="legend"><span><i class="sw on"></i>must (already in notebook v1)</span><span><i class="sw"></i>should (new hybrid routes)</span><span><i class="sw dash"></i>could (floor baseline, ensemble)</span></div>
+  </div>
+
+  <h3>4 · What changes in the experiments</h3>
+  <div class="frame tbl wide"><table>
+    <tr><th>Change</th><th>What</th><th>Why</th><th>How we evaluate it</th><th>Extra cost</th></tr>
+    <tr class="hi"><td><b>New hypothesis H6</b> (Suggestion)</td><td>End-to-end FixMatch with the local pool reaches a higher local AUROC than label spreading on frozen X-ray features with the same pool</td><td>Tells a hospital whether a GPU-trained model is needed at all</td><td>Paired DeLong per seed; difference with 95% CI; also CPU ms and GPU-hours</td><td>H0: no difference</td></tr>
+    <tr><td><b>E2 gets a third arm</b></td><td>RSNA 10% labels; Hybrid B with RSNA + local pool</td><td>Same question as E2, cheaper method</td><td>Local test AUROC, 5 seeds</td><td>Minutes on CPU</td></tr>
+    <tr><td><b>New E10: hybrid baselines</b></td><td>3 encoders × 3 classifiers (logistic regression, SVM, XGBoost) × 4 label budgets × 3 seeds</td><td>Label-efficiency curve for the feature route next to the DL route</td><td>Internal and local AUROC vs label budget, one plot with E1</td><td>108 fits, CPU; features extracted once per encoder</td></tr>
+    <tr><td><b>E5 adds an ensemble</b></td><td>Average best hybrid + best FixMatch</td><td>Check whether calibration improves without retraining</td><td>ECE, Brier, AUROC</td><td>None</td></tr>
+    <tr><td><b>Tier 0 row</b></td><td>HOG + LBP + GLCM → random forest / XGBoost at 10% and 100% labels</td><td>Shows the gap between handcrafted and learned features</td><td>Internal and local AUROC</td><td>Minutes on CPU</td></tr>
+  </table></div>
+  <div class="note"><b>Rules that keep it fair.</b> Fit scalers, PCA and classifier hyperparameters on the training and validation splits only (scikit-learn <code>Pipeline</code> + <code>GridSearchCV</code> with <code>GroupKFold</code> by patient). Give the hybrid routes the same tuning budget idea as the DL routes. Calibrate their probabilities on validation (Platt or temperature) before computing ECE. Never feed test images into label spreading.</div>
+
+  <h3>5 · Starter code for the hybrid routes</h3>
+  <p class="muted">Run after the split cell of the notebook. <code>tr_lab</code>, <code>tr_unlab</code>, <code>val</code>, <code>test</code> are the frozen DataFrames; the test frame is only used at the end.</p>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><span class="c"># pip install torchxrayvision scikit-learn xgboost</span>
+import numpy as np, torch, torchxrayvision as xrv, skimage.io, skimage.transform
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.semi_supervised import LabelSpreading, SelfTrainingClassifier
+
+enc = xrv.models.DenseNet(weights='densenet121-res224-all').eval()   <span class="c"># X-ray pretrained, frozen</span>
+
+@torch.no_grad()
+def embed(paths, bs=32):
+    out = []
+    for i in range(0, len(paths), bs):
+        ims = []
+        for p in paths[i:i + bs]:
+            im = skimage.io.imread(p, as_gray=True).astype('float32')
+            im = xrv.datasets.normalize(im, im.max() if im.max() &gt; 1 else 1)   <span class="c"># to [-1024, 1024]</span>
+            ims.append(skimage.transform.resize(im, (224, 224))[None])
+        out.append(enc.features2(torch.tensor(np.stack(ims))).numpy())      <span class="c"># 1024-d vector per image</span>
+    return np.concatenate(out)
+
+X_lab, y_lab = embed(tr_lab.path.tolist()), tr_lab.label.values
+X_unl        = embed(tr_unlab.path.tolist())                              <span class="c"># RSNA unlabeled (+ local pool in E2)</span>
+X_val, y_val = embed(val.path.tolist()), val.label.values
+
+<span class="c"># Hybrid A: labels only</span>
+hA = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=2000, class_weight='balanced')).fit(X_lab, y_lab)
+
+<span class="c"># Hybrid B: semi-supervised on the same vectors (unlabeled = -1)</span>
+X_all = np.vstack([X_lab, X_unl]); y_all = np.r_[y_lab, -np.ones(len(X_unl), int)]
+sc = StandardScaler().fit(X_lab)
+hB_spread = LabelSpreading(kernel='knn', n_neighbors=10, alpha=0.2).fit(sc.transform(X_all), y_all)
+hB_self   = SelfTrainingClassifier(LogisticRegression(max_iter=2000, class_weight='balanced'),
+                                   threshold=0.95).fit(sc.transform(X_all), y_all)   <span class="c"># same τ as FixMatch</span>
+
+<span class="c"># choose C, n_neighbors, alpha on X_val only; then score test once with the notebook's metric functions</span></pre></div>
+  <p class="muted">Check the TorchXRayVision and scikit-learn versions you install against their documentation; argument names change between releases. For RAD-DINO, take the pooled output of <code>microsoft/rad-dino</code> from Hugging Face in place of <code>enc.features2</code>.</p>
+</section>
+
+
+<section id="notebooks">
+  <div class="sec-head"><span class="eyebrow">Notebooks</span><h2>What to run, and in what order</h2>
+  <p class="muted">Two sets. The thesis notebooks (00–12) answer the research question for pneumonia. The disease notebooks (D1–D4) are complete, stand-alone experiments, from dataset import to the metrics tables, for pneumonia, TB, nodule/mass and all three together.</p></div>
+  <div class="note"><b>Order rule.</b> Finish the main pneumonia experiment (notebook 05) before you use D2–D4 for thesis results. You can run them earlier to learn how they work. None of the notebooks has been run on the real datasets or on a GPU yet; they were tested end to end on synthetic images.</div>
+
+  <h3>1 · Thesis notebooks (Stage A, pneumonia)</h3>
+  <div class="frame tbl"><table>
+    <tr><th>Notebook</th><th>What it answers</th><th>Produces</th><th>Priority</th></tr>
+    <tr><td><b>00</b> Setup and data</td><td>Is the data clean and leak-free?</td><td>Manifest, frozen patient-level split, Table T1</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>01</b> EDA</td><td>Can a model tell the datasets apart?</td><td>EDA figures, decision gate</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>02</b> E0 replication</td><td>Does our pipeline reproduce the master paper?</td><td>Table T2</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>04</b> E1 public-to-local gap</td><td>H1: how much accuracy is lost on local images?</td><td>Table T3</td><td><span class="tag must">Must</span></td></tr>
+    <tr class="hi"><td><b>05</b> E2 + E3 local pool</td><td>H2, H3: do local unlabeled X-rays help, and how many are needed?</td><td>Tables T4, T5 (main result)</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>07</b> E5 + E9</td><td>H5: are the probabilities honest? Does poor image quality break the model?</td><td>Table T7, robustness curves</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>10</b> Explainability</td><td>Can the heatmaps be trusted? Where does the model fail?</td><td>Sanity check, error gallery, subgroups</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>11</b>, <b>12</b> Tables and app</td><td>—</td><td>All tables rebuilt; web app</td><td><span class="tag must">Must</span></td></tr>
+    <tr><td><b>06</b> E4 label budget</td><td>H4: which images should the radiologist label?</td><td>Table T6</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>08</b> E6, E7</td><td>Do the threshold τ and the preprocessing matter?</td><td>Tables T8a, T8b</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>09</b> E10 hybrid</td><td>H6: does a cheap model on frozen features do as well?</td><td>Table T10</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>03</b> Tuning, <b>08</b> E8 backbones</td><td>Would tuned settings or another backbone change the result?</td><td>Tuned settings, Table T8c</td><td><span class="tag later">Could</span></td></tr>
+  </table></div>
+
+  <h3>2 · Disease notebooks (Stage B)</h3>
+  <p class="muted">Each one has the same 18 sections: import, image cache, EDA figures, patient-level split with leakage checks, augmentation, model, supervised and FixMatch training, metrics table, ROC and PR curves, confusion matrices, calibration, statistics, Grad-CAM and error analysis.</p>
+  <div class="frame tbl xwide"><table>
+    <tr><th>Notebook</th><th>Classes</th><th>Trains on</th><th>External tests</th><th>Follows these papers</th><th>Watch out</th><th>Priority</th></tr>
+    <tr><td><b>D1</b> Pneumonia</td><td>normal, pneumonia</td><td>Kermany (default) or RSNA binary subset</td><td>The other of the two, Epic Chittagong, your hospital</td><td>DT-SC; FCAT; Alshanketi et al.</td><td>Kermany is split by patient here, so scores are lower than in papers that use its folders</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>D2</b> Tuberculosis</td><td>not TB, TB</td><td>TBX11K (healthy, sick non-TB, TB); its unlabeled test folder is the pool</td><td>Shenzhen, Montgomery, your hospital</td><td>Wang et al.; Kim et al.</td><td>No patient IDs in TBX11K; Montgomery has only 58 TB cases</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>D3</b> Nodule / mass</td><td>no nodule, nodule</td><td>NODE21 (37 GB download) or the NIH ChestX-ray14 5% sample</td><td>JSRT, your hospital</td><td>NODE21 (Sogancioglu et al.); Hermoza et al.</td><td>A nodule is a sign that needs follow-up, not a cancer diagnosis; NIH labels are text-mined</td><td><span class="tag yes">Should</span></td></tr>
+    <tr><td><b>D4</b> Three diseases</td><td>normal, pneumonia, TB, nodule</td><td>RSNA + TBX11K + NODE21 or NIH sample, capped at 4,000 images each</td><td>Shenzhen, Montgomery, JSRT, Epic Chittagong, VinDr-CXR, your hospital</td><td>MPC (Xiao et al.); CARD; Musa et al.</td><td>Disease and dataset are tied together: read the shortcut check before any accuracy</td><td><span class="tag later">Could</span></td></tr>
+  </table></div>
+  <p class="muted">Download names on Kaggle for TBX11K, Shenzhen/Montgomery and the NIH sample were not checked from here. If a download fails, download by hand, unzip to Drive and set the folder in the notebook's import cell.</p>
+
+  <h3>3 · Three diseases from three datasets: why D4 needs a shortcut check</h3>
+  <p class="muted">The four-output model (normal + three diseases) is trained on three public datasets. That makes the hospital a clue to the disease, so D4 reports two checks next to its accuracy.</p>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 398" role="img" aria-label="Three-disease design: each disease comes from one dataset while normal images come from all three, so a model can recognize the dataset instead of the disease; two checks measure this">
+  <defs><marker id="arrN1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g></g>
+  <text class="n" x="16" y="26">WHERE EACH CLASS COMES FROM</text>
+  <text class="n" x="650" y="26">THE RISK</text>
+  <text class="n" x="650" y="214">THE TWO CHECKS (NOTEBOOK D4, SECTION 18)</text>
+  <text class="t" x="308.0" y="64" text-anchor="middle">normal</text>
+  <text class="t" x="400.0" y="64" text-anchor="middle">pneumonia</text>
+  <text class="t" x="492.0" y="64" text-anchor="middle">tb</text>
+  <text class="t" x="584.0" y="64" text-anchor="middle">nodule</text>
+  <path class="grid" d="M16 132H630"/>
+  <text class="t" x="28" y="100">RSNA binary subset</text>
+  <text class="s" x="28" y="118">adults, USA</text>
+  <rect class="chip kV" x="278.0" y="92.0" width="60" height="24" rx="5"/><text class="ct kV" x="308.0" y="108.0" text-anchor="middle">normal</text>
+  <rect class="chip kL" x="370.0" y="92.0" width="60" height="24" rx="5"/><text class="ct kL" x="400.0" y="108.0" text-anchor="middle">disease</text>
+  <circle class="empty" cx="492.0" cy="104.0" r="2.2"/>
+  <circle class="empty" cx="584.0" cy="104.0" r="2.2"/>
+  <path class="grid" d="M16 188H630"/>
+  <text class="t" x="28" y="156">TBX11K</text>
+  <text class="s" x="28" y="174">China</text>
+  <rect class="chip kV" x="278.0" y="148.0" width="60" height="24" rx="5"/><text class="ct kV" x="308.0" y="164.0" text-anchor="middle">normal</text>
+  <circle class="empty" cx="400.0" cy="160.0" r="2.2"/>
+  <rect class="chip kL" x="462.0" y="148.0" width="60" height="24" rx="5"/><text class="ct kL" x="492.0" y="164.0" text-anchor="middle">disease</text>
+  <circle class="empty" cx="584.0" cy="160.0" r="2.2"/>
+  <path class="grid" d="M16 244H630"/>
+  <text class="t" x="28" y="212">NODE21 or NIH sample</text>
+  <text class="s" x="28" y="230">mixed sources / USA</text>
+  <rect class="chip kV" x="278.0" y="204.0" width="60" height="24" rx="5"/><text class="ct kV" x="308.0" y="220.0" text-anchor="middle">normal</text>
+  <circle class="empty" cx="400.0" cy="216.0" r="2.2"/>
+  <circle class="empty" cx="492.0" cy="216.0" r="2.2"/>
+  <rect class="chip kL" x="554.0" y="204.0" width="60" height="24" rx="5"/><text class="ct kL" x="584.0" y="220.0" text-anchor="middle">disease</text>
+  <text class="s" x="16" y="276">Normal images come from every dataset. Each disease comes from exactly one.</text>
+  <text class="s" x="16" y="296">So &quot;which dataset is this?&quot; predicts the disease as well as the lungs do.</text>
+  <rect class="box dash" x="16" y="318" width="614" height="64" rx="8"/>
+  <text class="t" x="30" y="344">Clean alternative: one dataset with all classes</text>
+  <text class="s" x="30" y="364">VinDr-CXR (18,000, Vietnam, PhysioNet access) or your hospital; used as an external test in D4</text>
+  <rect class="box warnb" x="650" y="40" width="438" height="150" rx="8"/>
+  <text class="t" x="664" y="68">Shortcut learning</text>
+  <text class="s" x="664" y="88">The model can score well by recognizing the</text>
+  <text class="s" x="664" y="107">hospital, scanner or image style instead of</text>
+  <text class="s" x="664" y="126">the disease (Zech et al., PLOS Medicine, 2018).</text>
+  <text class="s" x="664" y="145">Pooled accuracy then overstates what it learned.</text>
+  <rect class="box on" x="650" y="228" width="438" height="68" rx="8"/>
+  <text class="t" x="664" y="252">a · Normal images by dataset</text>
+  <text class="s" x="664" y="272">healthy lungs must get the same predictions</text>
+  <text class="s" x="664" y="289">whichever dataset they come from</text>
+  <rect class="box on" x="650" y="310" width="438" height="72" rx="8"/>
+  <text class="t" x="664" y="334">b · Within-dataset vs pooled AUROC</text>
+  <text class="s" x="664" y="354">disease vs its own dataset&#x27;s normals is the honest</text>
+  <text class="s" x="664" y="371">number; a much higher pooled value signals a shortcut</text>
+</svg>
+    <div class="legend"><span><i class="chipk kV">normal</i>normal images</span><span><i class="chipk kL">disease</i>the only dataset that supplies this disease</span></div>
+  </div>
+
+  <h3>4 · Run a notebook on Colab</h3>
+  <ol class="steps">
+    <li><h3>Upload and open</h3><p>Unzip the notebooks into Google Drive and open one with <b>Open with › Google Colaboratory</b>. Choose <b>Runtime › Change runtime type › T4 GPU</b>.</p></li>
+    <li><h3>Kaggle access</h3><p>RSNA needs its competition rules accepted on Kaggle. Add your Kaggle username and key as Colab Secrets named <code>KAGGLE_USERNAME</code> and <code>KAGGLE_KEY</code>.</p></li>
+    <li><h3>Quick check first</h3><p>In a disease notebook set <code>SEEDS=(0,)</code> and <code>EPOCHS=5</code>, then <b>Runtime › Run all</b>. Every leakage line must say OK and every figure must appear.</p></li>
+    <li><h3>Full run</h3><p>Restore the defaults and <b>Run all</b> again. Results are saved to Drive after every run; after a disconnect, <b>Run all</b> skips finished runs.</p></li>
+    <li><h3>Thesis notebooks</h3><p>Run <b>00</b> first, then <b>02</b>, <b>04</b> and <b>05</b>. The full guide is in <code>README.md</code> and in Section 3B of the Master Plan.</p></li>
+  </ol>
+
+  <h3>5 · Progress</h3>
+  <div class="grid2">
+    <div class="card phase"><span class="eyebrow">Stage A · months 1–4</span><h3>Pneumonia: the thesis core</h3><ul class="checks">
+      <li><input type="checkbox" id="n1"><label for="n1">Ethics approval requested; radiologist labeling the 150 local test images</label></li>
+      <li><input type="checkbox" id="n2"><label for="n2">Notebook 00: leakage report all OK, split frozen and committed</label></li>
+      <li><input type="checkbox" id="n3"><label for="n3">Notebook 02: E0 with 3 seeds, Table T2 filled</label></li>
+      <li><input type="checkbox" id="n4"><label for="n4">Notebook 04: E1 gap measured</label></li>
+      <li><input type="checkbox" id="n5"><label for="n5">Notebook 05: E2 and E3 done (main result)</label></li>
+      <li><input type="checkbox" id="n6"><label for="n6">Notebooks 07, 10, 11, 12 done</label></li></ul>
+      <p class="done">Done when: Tables T1–T5 and T7 exist and the app runs on a laptop.</p></div>
+    <div class="card phase"><span class="eyebrow">Stage B · months 4–5, after the gate</span><h3>More diseases</h3><ul class="checks">
+      <li><input type="checkbox" id="n7"><label for="n7">D2 tuberculosis: 3 seeds, Shenzhen and Montgomery tested</label></li>
+      <li><input type="checkbox" id="n8"><label for="n8">D3 nodule/mass: 3 seeds on NODE21 or the NIH sample</label></li>
+      <li><input type="checkbox" id="n9"><label for="n9">D4 three diseases: shortcut check read and written up</label></li>
+      <li><input type="checkbox" id="n10"><label for="n10">Should-do experiments chosen with your supervisor (06, 08, 09)</label></li></ul>
+      <p class="done">Gate: start Stage B only when notebook 05 is finished by the end of month 4. Otherwise write up Stage A and describe D2–D4 as future work.</p></div>
+  </div>
+</section>
+
+<section id="frontend">
+  <div class="sec-head"><span class="eyebrow">Frontend</span><h2>Upload, predict, choose or compare models</h2>
+  <p class="muted">The notebook already exports what the app needs. A tested starter backend, <code>main.py</code>, loads every model listed in <code>model_registry.json</code> and serves predictions with Grad-CAM heatmaps.</p></div>
+  <div class="frame diagram">
+<svg viewBox="0 0 1104 250" role="img" aria-label="App architecture: the notebook exports a registry, inference code and weights; a FastAPI backend loads them; a web UI calls the backend to predict and compare">
+  <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+  <g class="wire"><path d="M256 130H294" marker-end="url(#arr2)"/><path d="M536 130H574" marker-end="url(#arr2)"/><path d="M856 120H894" marker-end="url(#arr2)"/><path d="M894 150H858" marker-end="url(#arr2)"/></g>
+  <text class="n" x="16" y="40">TRAIN</text><text class="n" x="296" y="40">EXPORT</text><text class="n" x="576" y="40">BACKEND</text><text class="n" x="896" y="40">FRONTEND</text>
+  <g><rect class="box" x="16" y="60" width="240" height="140" rx="8"/><text class="t" x="30" y="86">Notebook (Kaggle)</text><text class="s" x="30" y="110">every run trains models</text><text class="s" x="30" y="130">picks seed by val AUROC</text><text class="s" x="30" y="150">Section 14 exports them</text></g>
+  <g><rect class="box on" x="296" y="60" width="240" height="140" rx="8"/><text class="t" x="310" y="86">Exported files</text><text class="m" x="310" y="110">model_registry.json</text><text class="m" x="310" y="130">inference.py</text><text class="m" x="310" y="150">&lt;run&gt;/export/*.pt</text><text class="s" x="310" y="176">default = best val AUROC</text></g>
+  <g><rect class="box on" x="576" y="60" width="280" height="140" rx="8"/><text class="t" x="590" y="86">FastAPI · main.py</text><text class="m" x="590" y="110">GET  /models</text><text class="m" x="590" y="130">POST /predict</text><text class="m" x="590" y="150">POST /compare</text><text class="s" x="590" y="176">PyTorch on CPU, Grad-CAM</text></g>
+  <g><rect class="box" x="896" y="60" width="192" height="140" rx="8"/><text class="t" x="910" y="86">Web UI</text><text class="s" x="910" y="110">Predict page</text><text class="s" x="910" y="130">Compare page</text><text class="s" x="910" y="150">Models + metrics</text><text class="s" x="910" y="176">React or Streamlit</text></g>
+  <text class="s" x="868" y="112" text-anchor="middle">image</text><text class="s" x="876" y="168" text-anchor="middle">JSON</text>
+</svg>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Predict</h3><ul class="clean"><li>Upload PNG or JPEG (DICOM in v2)</li><li>Uses the default model unless one is chosen from the dropdown</li><li>Shows label, confidence, all class probabilities, heatmap and time in ms</li></ul></div>
+    <div class="card"><h3>Compare</h3><ul class="clean"><li>Same image through every model of one task, or a chosen subset</li><li>Side-by-side labels, probabilities and heatmaps</li><li>Agreement score: share of models giving the majority label</li></ul></div>
+    <div class="card"><h3>Models</h3><ul class="clean"><li>Table from <code>/models</code>: backbone, method, labels used</li><li>Validation and test AUROC, accuracy, F1, sensitivity, specificity</li><li>"Research use only, not a medical device" notice</li></ul></div>
+  </div>
+  <div class="frame tbl"><table>
+    <tr><th>Endpoint</th><th>Send</th><th>Get back</th></tr>
+    <tr><td><code>GET /models</code></td><td>Nothing</td><td>List of models: id, name, task, classes, is_default, val_auroc, test_metrics</td></tr>
+    <tr><td><code>POST /predict</code></td><td>Form: <code>file</code>, optional <code>model_id</code></td><td>label, confidence, probs, heatmap_png (base64), ms</td></tr>
+    <tr><td><code>POST /compare</code></td><td>Form: <code>file</code>, <code>model_ids</code> = "all" or comma list</td><td>results (one per model) and agreement; rejects models of different tasks</td></tr>
+  </table></div>
+  <ol class="steps">
+    <li><h3>Get the app from notebook 12</h3><p>Notebook <code>12_export_and_app</code> exports the models, writes the backend and a one-page frontend, tests the API and saves <code>pneumossl_app.zip</code> in your Drive work folder. Unzip it on your laptop.</p>
+      <div class="code"><button class="copy" type="button">Copy</button><pre>pneumossl_app/
+├── backend/
+│   ├── main.py
+│   ├── requirements.txt
+│   └── models/
+│       ├── model_registry.json
+│       ├── inference.py
+│       └── weights/*.pt
+└── frontend/index.html</pre></div></li>
+    <li><h3>Start the backend</h3><p>Then open <code>http://localhost:8000/docs</code> to try each endpoint with a real X-ray before writing any frontend.</p>
+      <div class="code"><button class="copy" type="button">Copy</button><pre>cd backend
+pip install fastapi uvicorn python-multipart torch torchvision pillow matplotlib
+uvicorn main:app --reload --port 8000</pre></div></li>
+    <li><h3>Build the frontend</h3><p>Fastest: a Streamlit page that calls the API (one afternoon). For the defense, a React + Vite app with the three pages above. Show the heatmap with <code>&lt;img src="data:image/png;base64,…"&gt;</code>.</p>
+      <div class="code"><button class="copy" type="button">Copy</button><pre>npm create vite@latest frontend -- --template react
+<span class="c"># call the API with fetch + FormData:</span>
+const fd = new FormData(); fd.append('file', file); fd.append('model_id', selectedId);
+const res = await fetch('http://localhost:8000/predict', { method: 'POST', body: fd }).then(r =&gt; r.json());</pre></div></li>
+    <li><h3>Before the defense</h3><p>Run the app on a laptop with no internet, test it with 10 images from your 150-image test set, and add a check that rejects images that are not chest X-rays (v2).</p></li>
+  </ol>
+</section>
+
+<section id="review">
+  <div class="sec-head"><span class="eyebrow">Review · 14 Nov 2026</span><h2>What the review found and what changed</h2>
+  <p class="muted">The Quick Start and the Master Plan were checked against the Methodology doc, the notebooks and your rules (chest X-ray only, datasets of 20,000 images or fewer, Q1/Q2 papers only, six months). The plan had grown larger than the experiments that answer the research question, so the scope below is now the reference.</p></div>
+  <div class="frame tbl wide"><table>
+    <tr><th>Scope</th><th>What is in it</th><th>Size</th></tr>
+    <tr class="hi"><td><span class="tag must">Must</span></td><td>Data pipeline and frozen splits; E0 replication; E1 gap; E2 local pool and E3 dose–response; E5 calibration; E9 robustness; explainability checks; tables; web app</td><td>About 30 training runs, roughly 15–25 GPU hours on a free T4 (estimated from your v1 run)</td></tr>
+    <tr><td><span class="tag yes">Should</span></td><td>E4 label budget (needs a radiologist); E6 threshold; E7 preprocessing; E10 hybrid models; disease notebooks D1–D3</td><td>About 45 more runs</td></tr>
+    <tr><td><span class="tag later">Could</span></td><td>E8 backbones; tuning; Pseudo-Label and Mean Teacher; D4 three diseases</td><td>Only if Stage A is finished by month 4</td></tr>
+    <tr><td><span class="tag risk">Out</span></td><td>Self-supervised pretraining; a new "proposed" algorithm with several mechanisms; datasets over 20,000 images; FreeMatch and imbalance comparisons; ONNX INT8 compression; a React or Docker deployment</td><td>Kept as ideas for later papers</td></tr>
+  </table></div>
+  <div class="frame tbl wide"><table>
+    <tr><th>Finding</th><th>Change made</th></tr>
+    <tr><td>"Run v1" and "Complete the notebook" still described the first notebook and a five-stage plan with about 60 extra runs</td><td>Replaced by one Notebooks section with run order, priorities and a progress list</td></tr>
+    <tr><td>The models table asked for five backbones, FreeMatch, self-supervised pretraining and a proposed method as "Must"</td><td>DenseNet-121 with supervised and FixMatch training is the only "Must"; the rest are Should or Could; self-supervised pretraining removed</td></tr>
+    <tr><td>TB and lung cancer were planned but had no runnable notebook</td><td>Four disease notebooks added (D1–D4), with the Stage B gate kept</td></tr>
+    <tr><td>A three-disease model built from three datasets can learn the dataset instead of the disease</td><td>D4 includes a shortcut check, and a diagram here explains it</td></tr>
+    <tr><td>Gap G7 (class-imbalance strategies) had no experiment behind it</td><td>Marked optional; G10 and G12 now name the experiment or notebook that fills them</td></tr>
+    <tr><td>H6 and E10 were missing from the research-logic diagram; the schedule named only TB for Stage B</td><td>Both diagrams redrawn</td></tr>
+    <tr><td>The master-paper table showed the old 30-epoch setting and no result</td><td>Now shows the notebook 02 protocol and your v1 result (supervised passed, FixMatch not yet)</td></tr>
+    <tr><td>The frontend steps pointed to the old export folders</td><td>They now start from the app zip that notebook 12 writes</td></tr>
+  </table></div>
+</section>
+
+<footer>
+  <span>Full plan, research questions and result tables: <a href="https://claude.ai/artifact/W54BKmXL9LpE7PX75gbZe3">Semi-Supervised Chest X-ray Thesis: Master Plan</a></span>
+  <span>Scope: chest X-ray papers and datasets only; every dataset has 20,000 images or fewer. Facts checked on 12 Nov 2026 against the linked pages; PubMed metadata for the journal papers. Parameter counts measured with torchvision 0.29. The notebook and backend were tested end to end on a small synthetic dataset, not yet on real images.</span>
+</footer>
+</div>
+
+<script>
+(function () {
+  var tabs = document.querySelectorAll('[role="tab"]');
+  function show(id) {
+    tabs.forEach(function (t) {
+      var on = t.id === id; t.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    try { localStorage.setItem('pneumo-tab', id); } catch (e) {}
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.id); }); });
+  try { var saved = localStorage.getItem('pneumo-tab'); if (saved && document.getElementById(saved)) show(saved); } catch (e) {}
+
+  document.querySelectorAll('.checks input').forEach(function (c) {
+    try { c.checked = localStorage.getItem('pneumo-' + c.id) === '1'; } catch (e) {}
+    c.addEventListener('change', function () { try { localStorage.setItem('pneumo-' + c.id, c.checked ? '1' : '0'); } catch (e) {} });
+  });
+
+  document.querySelectorAll('.copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var pre = b.parentNode.querySelector('pre');
+      var text = pre.innerText;
+      function done(msg) { b.textContent = msg; setTimeout(function () { b.textContent = 'Copy'; }, 1500); }
+      function fallback() { var r = document.createRange(); r.selectNodeContents(pre); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); done('Selected'); }
+      try { navigator.clipboard.writeText(text).then(function () { done('Copied'); }, fallback); } catch (e) { fallback(); }
+    });
+  });
+})();
+</script>
+
+</body></html>

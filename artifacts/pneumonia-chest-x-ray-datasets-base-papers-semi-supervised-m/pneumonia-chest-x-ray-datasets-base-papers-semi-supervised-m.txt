@@ -1,0 +1,677 @@
+Pneumonia Chest X-ray: Datasets, Base
+Papers & Semi-Supervised ML + DL Results
+ Nov 15, 2026 · ​Octolock
+
+On the Kermany pediatric pneumonia benchmark (PneumoniaMNIST, 5,856 images), a
+fine-tuned EfficientNet-B0 reaches 96.3% accuracy, MCC 0.921 and ROC-AUC 0.992
+(95% CI 0.985-0.997). The best semi-supervised ML method, class-balanced self-training
+with logistic regression on frozen CNN features, reaches ROC-AUC 0.952 and MCC 0.730
+using only 10% of the labels, and significantly beats its label-only baseline (Wilcoxon p =
+0.009).
+
+
+ Item                   Choice
+
+ Primary dataset        Kermany CXR via PneumoniaMNIST (MedMNIST
+                        v2), 224x224, official split
+
+ Master paper           Muthukumaraswamy et al., Scientific Reports 2026
+                        (Q1): CNN features + pseudo-labelling
+
+ Semi-supervised ML     Self-Training, class-balanced Self-Training, Label
+                        Spreading, Label Propagation; 1-20% labels x 5
+                        seeds
+
+ Deep learning model    EfficientNet-B0, ImageNet-pretrained, fully fine-
+                        tuned
+
+ Outputs                9 tables + 18 figures in this doc; CSVs, 300-dpi
+                        PNGs and a Colab/Kaggle notebook sent in the
+                        chat
+
+
+
+
+1. Benchmark dataset suggestions (labelled pneumonia, under
+15,000 images)
+Five recognised benchmark datasets fit your limit. Use Kermany via PneumoniaMNIST as
+the primary set (all results below), then SIIM-FISABIO-RSNA or VinDr-PCXR for an
+external test.
+
+
+
+
+                                                                                      Page 1 of 14
+#      Benchmark dataset       Images        Labels                Access            Why it is a
+                                                                                     benchmark / best
+                                                                                     use
+
+1      Kermany / Guangzhou     5,856         Normal 1,583;         Open, CC BY 4.0   Published with
+       pediatric CXR (Kaggle                 Pneumonia 4,273                         Kermany et al.,
+       "chest-xray-                          (bacterial + viral)                     Cell 2018; the
+       pneumonia")                                                                   most-used
+                                                                                     pneumonia CXR
+                                                                                     benchmark.
+                                                                                     Primary dataset
+
+2      PneumoniaMNIST          5,856         Normal /              Open; pip         Standard split
+       (MedMNIST v2 /                        Pneumonia; fixed      install           from the
+       MedMNIST+)                            split 4,708 / 524 /   medmnist ; 28-    MedMNIST v2
+                                             624                   224 px            benchmark
+                                                                                     (Scientific Data
+                                                                                     2023). Used for
+                                                                                     every experiment
+                                                                                     here
+
+3      SIIM-FISABIO-RSNA       6,334 train   Negative for          Kaggle,           2021 RSNA-SIIM
+       COVID-19 Detection      scans         pneumonia / typical   academic use      challenge;
+       (dataset paper)                       / indeterminate /                       radiologist labels.
+                                             atypical                                Binary pneumonia
+                                             appearance;                             vs negative for
+                                             opacity boxes                           external test
+
+4      VinDr-PCXR              9,125         15 diseases incl.     PhysioNet,        Radiologist-
+       (pediatric)             studies       pneumonia; 7,728      credentialed +    annotated
+                                             train / 1,397 test    DUA               pediatric
+                                                                                     benchmark;
+                                                                                     closest match to
+                                                                                     Kermany's
+                                                                                     pediatric
+                                                                                     population
+
+5      COVID-19 Image Data     679 frontal   Pneumonia type        Open on GitHub;   Widely cited
+       Collection (Cohen et    CXR (412      (COVID-19,            per-image         small benchmark;
+       al.)                    patients)     bacterial, viral,     licences          good for few-
+                                             fungal, etc.) +                         label / semi-
+                                             clinical metadata                       supervised stress
+                                                                                     tests
+
+
+RSNA Pneumonia Detection, the current COVID-19 Radiography Database and ChestX-
+ray14 exceed 15,000 images, so they are left out. Datasets 3 and 5 contain adult and
+COVID-era images, so expect a domain shift from the pediatric Kermany set; report it as a
+generalisation test, not as a like-for-like score.
+
+
+                                                                                                  Page 2 of 14
+2. Base ("master") papers - verified Q1 journals
+All six papers below are in journals ranked Q1 in SCImago (SJR 2024, March 2026 release)
+and are free to read. Take paper A as the master paper: deep CNN features + a classical
+classifier + pseudo-labelling is the same design as the semi-supervised ML pipeline in this
+doc, and its gaps are easy to improve on.
+
+
+#      Paper                    Journal, year   Quartile   Free full text   What it does     Use in your
+                                                (SJR)                                        thesis
+
+A      Muthukumaraswamy,        Scientific      Q1 (SJR    Gold OA          ResNet           Master paper.
+       Yuvaraj &                Reports         0.874)     (PMC12929596)    features +       Gaps you can
+       Krishnamoorthy -         16:7448, Feb                                deep cascade     fill: labelled
+       Semi-supervised          2026                                        forest;          ratio not
+       multi-class                                                          pseudo-labels    reported, no
+       pneumonia                                                            at 0.90          confidence
+       classification using a                                               confidence;      intervals or
+       CNN-cascade forest                                                   4,578 CXR +      seeds,
+       framework                                                            CT images, 5     BLEU/ROUGE
+                                                                            classes;         used for
+                                                                            98.86%           classification
+                                                                            accuracy
+
+B      Alshanketi et al. -      J Imaging       Q1 (SJR    Free via         VGG, ResNet,     Second base
+       Pneumonia detection      Informatics     0.892)     PMC12344030      ViT on           paper: same
+       from chest X-ray         in Medicine                                 Kermany,         dataset,
+       images using deep        38(4):2021-                                 BRAX and         imbalance
+       learning and transfer    40, 2025                                    CheXpert;        handling and a
+       learning for                                                         class            deep SSL
+       imbalanced datasets                                                  weighting;       baseline
+                                                                            Mean Teacher
+                                                                            semi-
+                                                                            supervised
+                                                                            learning; few-
+                                                                            shot tests
+
+C      Slimi, Balti, Abid &     Scientific      Q1 (SJR    Gold OA          Attention-       DL +
+       Sayadi - Trustworthy     Reports         0.874)                      guided hybrid    explainability
+       pneumonia detection      15:40029,                                   SNN-GRU on       comparison
+       in chest X-ray imaging   Nov 2025                                    the Kermany
+       through attention-                                                   set (5,863
+       guided deep learning                                                 images);
+                                                                            noise/blur
+                                                                            robustness;
+                                                                            attention
+                                                                            maps
+
+
+
+
+                                                                                                       Page 3 of 14
+#      Paper                    Journal, year   Quartile   Free full text   What it does     Use in your
+                                                (SJR)                                        thesis
+
+D      Pan et al. - Efficient   Scientific      Q1 (SJR    Gold OA          Federated        Future-work
+       federated learning for   Reports         0.874)                      training for     angle (multi-
+       pediatric pneumonia      14:23272,                                   pediatric        hospital,
+       on chest X-ray           Oct 2024                                    pneumonia        privacy)
+       classification                                                       CXR
+
+E      Fu, Tantithamthavorn     IEEE Access     Q1 (SJR    Gold OA          Domain-          Transformer
+       & Le - DAViT: a          13:103033-44,   0.849)                      adapted ViT      baseline to
+       domain-adapted           2025                                        with             compare with
+       vision transformer for                                               explanations     CNNs
+       automated
+       pneumonia detection
+       and explanation using
+       chest X-ray images
+
+F      Ullah, Usman & Gwak      Expert          Q1 (SJR    Free via         Semi-            Deep SSL
+       - MTSS-AAE: multi-       Systems with 1.854)        PMC9810379       supervised       method for
+       task semi-supervised     Applications                                adversarial      your related-
+       adversarial              216:119475,                                 autoencoder;     work section
+       autoencoding for         2023                                        uses
+       COVID-19 detection                                                   CheXpert
+       based on chest X-ray                                                 pneumonia
+       images                                                               labels as an
+                                                                            auxiliary task
+
+
+Quartiles were checked on 15 Nov 2026. JCR (Clarivate) quartiles can differ by subject
+category, so confirm with whichever index your department uses. Paper A metadata and
+DOIs were confirmed on PubMed.
+
+
+3. Methodology
+One dataset, one fixed split, two tracks: semi-supervised ML on frozen deep features, and
+one fine-tuned deep network. The test set (624 images) is never used for training, tuning
+or thresholds.
+
+ 1. Data. PneumoniaMNIST at 224x224 (official split: 4,708 train / 524 validation / 624
+    test). Grayscale copied to 3 channels, ImageNet normalisation.
+ 2. Feature extractor (ML track). EfficientNet-B0 pretrained on ImageNet, frozen; 1,280-
+    d global-average-pooled embedding per image, then StandardScaler + PCA to 64
+    components (fitted on training images only; 62.5% variance kept).
+
+
+
+
+                                                                                                        Page 4 of 14
+ 3. Label-scarcity protocol. Stratified random labelled subsets of 1%, 2%, 5%, 10% and
+    20% of the training set (47 to 942 images); the rest of the training set is unlabelled.
+   Five seeds per ratio, so every number is mean ± SD of 5 runs.
+ 4. Semi-supervised ML methods.
+       Self-Training (Yarowsky-style) wrapping Logistic Regression, RBF-SVM or
+       Random Forest; pseudo-labels accepted at confidence ≥ 0.90 (0.80 for RF), up to
+       10 rounds.
+       Class-balanced Self-Training (LR, RF): each round adds the most confident
+       pseudo-labels per class in proportion to the labelled class prior, to stop the
+       majority class swamping the pseudo-labels.
+       Graph-based Label Spreading and Label Propagation (kNN graph, k = 10).
+       Baselines: the same LR / SVM / RF trained on the labelled subset only, plus a
+       100%-label upper bound.
+ 5. Deep learning model. EfficientNet-B0 (4.0 M parameters with the 2-class head),
+    ImageNet-initialised, fully fine-tuned: AdamW (lr 3e-4, weight decay 1e-4), cosine
+   schedule with warm-up, batch 32, 8 epochs, class-weighted cross-entropy with label
+   smoothing 0.05, dropout 0.3. Augmentation: ±10° rotation, ±5% shift, 0.9-1.1 scale,
+   brightness/contrast jitter (no horizontal flip, to keep cardiac anatomy). Best epoch
+   chosen by validation AUC. For a like-for-like check against semi-supervised ML, the
+   same network is also trained on the same 10% labelled subset (seed 0) for 15 epochs.
+ 6. Decision threshold. 0.5 by default; for the DL model a second threshold is picked on
+   the validation set by Youden's J and reported alongside.
+ 7. Metrics. Accuracy, balanced accuracy, precision (PPV), recall/sensitivity, specificity,
+   NPV, F1, MCC, Cohen's kappa, ROC-AUC, PR-AUC, Brier score and expected
+   calibration error (ECE). Pneumonia is the positive class.
+ 8. Statistics. 95% bootstrap confidence intervals (2,000 resamples of the test set);
+   Wilcoxon signed-rank test for each SSL method vs its supervised base over the 25
+   paired runs; McNemar's test for paired model comparisons on the test set.
+ 9. Explainability. Grad-CAM on the last convolutional block of the DL model for
+    true/false positives and negatives.
+10. Compute. CPU only (2 cores); all code is in the attached notebook and runs
+   unchanged on a free Colab/Kaggle GPU.
+
+
+
+
+                                                                                        Page 5 of 14
+4. Exploratory data analysis (EDA)
+The data are imbalanced (2.7 pneumonia images per normal image overall) and the test
+split is less imbalanced than training (62.5% vs 74.2% pneumonia), so accuracy alone is
+misleading; report balanced accuracy, MCC and AUC.
+
+Table 1. Dataset composition (PneumoniaMNIST, 224x224)
+
+
+Split      Normal Pneumonia Total         % Pneumonia Imbalance (P:N)
+
+Train      1,214   3,494         4,708    74.2             2.88
+
+Validation 135     389           524      74.2             2.88
+
+Test       234     390           624      62.5             1.67
+
+Total      1,583   4,273         5,856    73.0             2.70
+
+
+Table 2. Image-level statistics by class (all 5,856 images; Mann-Whitney U test)
+
+
+ Feature                 Normal (mean            Pneumonia (mean   p-      Effect size (rank-
+                         ± SD)                   ± SD)             value   biserial)
+
+ Mean intensity          0.549 ± 0.056           0.578 ± 0.083     2.6e-   0.27
+                                                                   58
+
+ Std (contrast)          0.187 ± 0.033           0.142 ± 0.033     < 1e-   -0.68
+                                                                   300
+
+ Shannon entropy         7.402 ± 0.201           6.916 ± 0.375     < 1e-   -0.80
+ (bits)                                                            300
+
+ Edge density            0.033 ± 0.005           0.021 ± 0.006     < 1e-   -0.88
+ (Sobel)                                                           300
+
+ Skewness                -0.432 ± 0.230          -0.684 ± 0.466    9.6e-   -0.43
+                                                                   139
+
+ Dynamic range           0.597 ± 0.114           0.445 ± 0.106     < 1e-   -0.70
+ (P95-P5)                                                          300
+
+
+Pneumonia images are brighter in the lung fields (opacities) and have lower contrast,
+entropy and edge density. The edge-density gap is very large (effect size -0.88): part of it
+may come from acquisition differences between the two classes rather than disease, a
+known shortcut risk in this dataset that Grad-CAM (Section 6) helps check.
+
+
+
+                                                                                           Page 6 of 14
+A perceptual-hash check found 18 near-duplicate images inside the training split, 3 inside
+test, 8 shared between train and validation and none between train and test, so test
+leakage is not a concern.
+
+Figures for this section (class distribution, sample grid, intensity histograms, statistics
+box plots, class-mean images and a t-SNE map of the deep features) follow below.
+
+
+                                Image — Fig. 1 Class distribution per split
+
+
+
+
+                                 Image — Fig. 2 Random training samples
+
+
+
+
+                            Image — Fig. 3 Pixel-intensity distribution by class
+
+
+
+
+                              Image — Fig. 4 Image-level statistics by class
+
+
+
+
+                    Image — Fig. 5 Class-average, variability and difference images
+
+
+
+
+                        Image — Fig. 6 t-SNE of EfficientNet-B0 embeddings
+
+
+
+
+5. Semi-supervised ML results
+Class-balanced Self-Training with Logistic Regression is the best semi-supervised
+method: with 10% labels (470 images) it reaches MCC 0.730 and ROC-AUC 0.952, and
+across all 25 paired runs it beats the same classifier trained on labels alone (MCC +0.020,
+18/25 wins, Wilcoxon p = 0.009). Plain self-training with Random Forest collapses, a clear
+case of confirmation bias toward the majority class.
+
+Table 3. Test results with 10% labels (470 labelled images), mean ± SD over 5 seeds,
+threshold 0.5
+
+
+
+
+                                                                                         Page 7 of 14
+Method             Accuracy   Balanced      Sensitivity   Specificity   F1        MCC        ROC-      PR-
+                              Acc                                                            AUC       AUC
+
+LR (supervised)    0.869 ±    0.835 ±       0.970 ±       0.701 ±       0.903 ±   0.722 ±    0.953 ±   0.967 ±
+                   0.020      0.026         0.011         0.051         0.014     0.042      0.006     0.004
+
+SVM                0.854 ±    0.814 ±       0.974 ±       0.654 ±       0.893 ±   0.691 ±    0.957 ±   0.973 ±
+(supervised)       0.021      0.027         0.005         0.055         0.014     0.043      0.007     0.005
+
+RF (supervised)    0.740 ±    0.655 ±       0.997 ±       0.313 ±       0.828 ±   0.462 ±    0.933 ±   0.951 ±
+                   0.020      0.026         0.003         0.050         0.011     0.047      0.009     0.004
+
+Self-Training LR   0.870 ±    0.838 ±       0.964 ±       0.713 ±       0.902 ±   0.722 ±    0.948 ±   0.956 ±
+                   0.021      0.027         0.013         0.055         0.015     0.045      0.005     0.005
+
+Self-Training      0.839 ±    0.794 ±       0.973 ±       0.615 ±       0.883 ±   0.659 ±    0.952 ±   0.969 ±
+SVM                0.029      0.040         0.005         0.081         0.018     0.061      0.009     0.005
+
+Self-Training RF   0.625 ±    0.500 ±       1.000 ±       0.000 ±       0.769 ±   0.000 ±    0.908 ±   0.924 ±
+                   0.000      0.000         0.000         0.000         0.000     0.000      0.012     0.009
+
+Balanced Self-     0.873 ±    0.842 ±       0.965 ±       0.720 ±       0.905 ±   0.730 ±    0.952 ±   0.961 ±
+Training LR        0.020      0.025         0.010         0.050         0.014     0.042      0.005     0.001
+
+Balanced Self-     0.735 ±    0.655 ±       0.976 ±       0.334 ±       0.822 ±   0.430 ±    0.891 ±   0.921 ±
+Training RF        0.028      0.038         0.004         0.080         0.015     0.068      0.016     0.019
+
+Label              0.829 ±    0.786 ±       0.957 ±       0.615 ±       0.875 ±   0.634 ±    0.934 ±   0.960 ±
+Spreading          0.022      0.030         0.006         0.064         0.014     0.047      0.004     0.004
+(kNN)
+
+Label              0.805 ±    0.753 ±       0.959 ±       0.548 ±       0.860 ±   0.582 ±    0.933 ±   0.961 ±
+Propagation        0.017      0.024         0.005         0.053         0.010     0.037      0.003     0.003
+(kNN)
+
+
+Table 4. Label efficiency: ROC-AUC (mean ± SD) by labelled fraction
+
+
+Method                   1% (47)        2% (94)       5% (236)      10% (470)      20% (942)      100%
+                                                                                                  (4,708)
+
+LR (supervised)          0.875 ±        0.923 ±       0.931 ±       0.953 ±        0.955 ±        0.975
+                         0.032          0.029         0.028         0.006          0.006
+
+SVM (supervised)         0.893 ±        0.934 ±       0.948 ±       0.957 ±        0.967 ±        0.977
+                         0.012          0.015         0.010         0.007          0.004
+
+RF (supervised)          0.838 ±        0.901 ±       0.916 ±       0.933 ±        0.941 ±        0.953
+                         0.036          0.018         0.007         0.009          0.006
+
+Balanced Self-Training   0.886 ±        0.916 ±       0.929 ±       0.952 ±        0.954 ±        -
+LR                       0.018          0.033         0.034         0.005          0.006
+
+
+
+
+                                                                                                          Page 8 of 14
+Method                  1% (47)       2% (94)    5% (236)     10% (470)    20% (942)      100%
+                                                                                          (4,708)
+
+Label Spreading (kNN)   0.921 ±       0.919 ±    0.928 ±      0.934 ±      0.943 ±        -
+                        0.007         0.015      0.008        0.004        0.004
+
+Label Propagation       0.930 ±       0.930 ±    0.933 ±      0.933 ±      0.941 ±        -
+(kNN)                   0.011         0.009      0.004        0.003        0.002
+
+
+All ten methods at every ratio are in the CSV files (ssl_all_runs.csv, T4, T4b).
+
+Table 5. Pseudo-label quality on the unlabelled training images (10% labels)
+
+
+ Method                           Images pseudo-labelled    Pseudo-label accuracy
+
+ Self-Training LR                 4,122                     95.3%
+
+ Self-Training SVM                4,039                     96.7%
+
+ Self-Training RF                 4,221                     74.5%
+
+ Balanced Self-Training LR        4,027                     96.1%
+
+ Balanced Self-Training RF        3,784                     93.1%
+
+ Label Spreading (kNN)            4,238                     91.6%
+
+ Label Propagation (kNN)          4,238                     92.6%
+
+
+Table 6. Does the unlabelled data help? SSL minus its supervised base, 25 paired runs (5
+ratios x 5 seeds)
+
+
+ Comparison                           Δ ROC-       Δ          MCC wins /        Wilcoxon p
+                                      AUC          MCC        25                (MCC)
+
+ Balanced Self-Training LR vs         -0.000       +0.020     18                0.009
+ LR
+
+ Self-Training LR vs LR               -0.005       +0.015     16                0.022
+
+ Self-Training SVM vs SVM             -0.022       -0.040     0                 < 0.001
+
+ Balanced Self-Training RF vs         -0.035       -0.095     4                 < 0.001
+ RF
+
+ Self-Training RF vs RF               -0.078       -0.282     0                 < 0.001
+
+
+
+
+                                                                                                Page 9 of 14
+ Comparison                        Δ ROC-           Δ          MCC wins /      Wilcoxon p
+                                   AUC              MCC        25              (MCC)
+
+ Label Spreading vs LR             +0.001           -0.051     4               0.002
+
+ Label Propagation vs LR           +0.006           -0.248     0               < 0.001
+
+
+What this shows:
+
+    Unlabelled data helps most when labels are scarcest. At 1% labels (47 images) the
+    graph methods lift ROC-AUC from 0.875 (LR) to 0.921-0.930, and balanced self-
+    training lifts MCC from 0.540 to 0.595. By 10-20% labels the gain shrinks, because
+    ImageNet features already separate the classes well.
+    Class balance matters more than the SSL algorithm. Plain self-training with RF
+    pseudo-labels almost everything as pneumonia (74.5% pseudo-label accuracy, the
+    majority-class rate), so it predicts only pneumonia (specificity 0). Selecting pseudo-
+    labels per class in proportion to the labelled prior raises pseudo-label accuracy to
+    93.1% and recovers the model.
+    Graph methods rank well but are poorly calibrated at 0.5. Label
+    Spreading/Propagation match LR on AUC but have lower MCC at threshold 0.5; a
+    threshold tuned on labelled data would close much of that gap.
+    The ceiling is 100% labels: LR on the same features reaches ROC-AUC 0.975, so 10%
+    labels with balanced self-training recovers about 97.6% of full-label AUC.
+
+Figures for this section (label-efficiency curves, 10%-label bar chart, ROC/PR curves,
+pseudo-label accuracy and the confusion matrix of the best SSL model) follow below.
+
+
+                    Image — Fig. 7 Label-efficiency curves (ROC-AUC and MCC)
+
+
+
+
+                           Image — Fig. 8 Test performance with 10% labels
+
+
+
+
+                            Image — Fig. 9 ROC and PR curves, 10% labels
+
+
+
+
+                                                                                            Page 10 of 14
+                        Image — Fig. 10 Pseudo-label accuracy vs labelled fraction
+
+
+
+
+                   Image — Fig. 11 Confusion matrix of the best SSL model (10% labels)
+
+
+
+
+6. Deep learning results: EfficientNet-B0
+Fine-tuned EfficientNet-B0 is the best model overall: 96.3% accuracy, MCC 0.921 and
+ROC-AUC 0.992 on the 624-image test set, with only 12 missed pneumonias and 11 false
+alarms at threshold 0.5. It is also well calibrated (ECE 0.027).
+
+Table 7. EfficientNet-B0 test metrics with 95% bootstrap CIs (2,000 resamples)
+
+
+ Metric                            Threshold 0.5              Threshold 0.223 (validation Youden)
+
+ Accuracy                          0.963 [0.946-0.978]        0.955 [0.938-0.971]
+
+ Balanced accuracy                 0.961 [0.944-0.976]        0.944 [0.924-0.964]
+
+ Precision (PPV)                   0.972 [0.955-0.987]        0.944 [0.922-0.965]
+
+ Recall / Sensitivity              0.969 [0.950-0.985]        0.987 [0.974-0.997]
+
+ Specificity                       0.953 [0.925-0.979]        0.902 [0.863-0.939]
+
+ NPV                               0.949 [0.918-0.975]        0.977 [0.953-0.995]
+
+ F1-score                          0.970 [0.957-0.982]        0.965 [0.952-0.977]
+
+ MCC                               0.921 [0.886-0.950]        0.905 [0.869-0.939]
+
+ Cohen's kappa                     0.921 [0.886-0.950]        0.903 [0.866-0.938]
+
+ ROC-AUC                           0.992 [0.985-0.997]        same
+
+ PR-AUC                            0.994 [0.988-0.998]        same
+
+ Brier score                       0.029 [0.020-0.039]        same
+
+ ECE (10 bins)                     0.027                      same
+
+ Confusion (TP / TN / FP / FN)     378 / 223 / 11 / 12        385 / 211 / 23 / 5
+
+
+
+
+                                                                                              Page 11 of 14
+Table 8. Model summary
+
+
+Model           Parameters Input            Epochs Best epoch           Training time        Inference
+                                                   (val AUC)
+
+EfficientNet-   4.0 M         224x224x3 8             8 (0.9972)        68 min on a shared   17 ms/image
+B0                                                                      2-core CPU           (CPU)
+
+
+The validation-tuned threshold trades specificity for sensitivity (98.7% sensitivity, 5
+missed cases), which suits a screening use; report both in the thesis and justify the
+choice clinically.
+
+Grad-CAM check. Maps on true positives often cover the lung fields, but several also
+light up shoulders, image corners and borders, including on false positives. With a 7x7
+final feature map Grad-CAM is coarse, but this matches the EDA warning that acquisition
+differences (edges, contrast) partly separate the classes. Lung-field cropping or
+segmentation before classification, and an external test set, are the right follow-ups.
+
+Figures for this section (training curves, confusion matrices, threshold trade-off,
+calibration and Grad-CAM) follow below.
+
+
+                              Image — Fig. 12 EfficientNet-B0 training history
+
+
+
+
+                            Image — Fig. 13 EfficientNet-B0 confusion matrices
+
+
+
+
+                        Image — Fig. 18 Sensitivity-specificity trade-off by threshold
+
+
+
+
+                                     Image — Fig. 15 Reliability diagram
+
+
+
+
+                                  Image — Fig. 17 Grad-CAM explanations
+
+
+
+
+                                                                                                     Page 12 of 14
+7. ML vs DL comparison, limitations and next steps
+The fine-tuned CNN is significantly better than every ML model (McNemar p ≤ 1.2e-5 for
+all). At the same 10% label budget, fine-tuning EfficientNet-B0 (MCC 0.821, AUC 0.973)
+still beats the best semi-supervised ML model (MCC 0.789, AUC 0.958), so the thesis
+contribution should be framed as "how far can cheap SSL on frozen features get" or
+extended to semi-supervised deep learning.
+
+Table 9. Final comparison on the test set (n = 624, threshold 0.5; ML rows are seed 0)
+
+
+Model           Labels       Accuracy Sensitivity Specificity F1          MCC     ROC-    ECE     McNemar
+                used                                                              AUC             p vs DL
+
+EfficientNet-   4,708        0.963      0.969        0.953        0.970   0.921   0.992   0.027   -
+B0 fine-        (100%)
+tuned
+
+EfficientNet-   470 (10%)    0.917      0.956        0.850        0.935   0.821   0.973   0.052   1.2e-5
+B0 fine-
+tuned
+
+LR on frozen    4,708        0.909      0.985        0.782        0.931   0.808   0.975   0.067   1.0e-5
+embeddings      (100%)
+
+SVM on          4,708        0.886      0.985        0.722        0.915   0.762   0.977   0.102   1.2e-8
+frozen          (100%)
+embeddings
+
+Balanced        470 (10%)    0.901      0.974        0.778        0.925   0.789   0.958   0.089   1.1e-6
+Self-Training   + 4,238
+LR              unlabelled
+
+LR              470 (10%)    0.897      0.979        0.761        0.923   0.783   0.963   0.086   7.0e-7
+supervised
+
+
+The ML models catch pneumonia well (sensitivity 0.97-0.99) but over-call it (specificity
+0.72-0.78); fine-tuning fixes mostly the specificity.
+
+
+                     Image — Fig. 14 ROC and PR curves: DL vs (semi-)supervised ML
+
+
+
+
+                              Image — Fig. 16 Final comparison on the test set
+
+
+
+Limitations
+
+
+
+
+                                                                                                      Page 13 of 14
+   Single dataset, single pediatric hospital; no external test yet.
+   PneumoniaMNIST is centre-cropped and down-sampled (originals are up to 2,916 px),
+   and its split is image-level, not guaranteed patient-level.
+   Possible acquisition shortcut (EDA edge-density gap, Grad-CAM attention on
+   borders).
+   ML results use one feature extractor (ImageNet EfficientNet-B0); DL results are one
+   seed (CPU budget).
+
+Next steps for the thesis
+
+   Run the notebook on a GPU with 3-5 seeds for the DL model and report mean ± SD.
+   Add a semi-supervised deep method (FixMatch or Mean Teacher, as in base paper B)
+   at 1-10% labels.
+   Swap ImageNet features for a chest-X-ray-pretrained encoder (e.g. TorchXRayVision)
+   in the SSL-ML track.
+   Add lung-field cropping/segmentation and re-check Grad-CAM.
+   External test on SIIM-FISABIO-RSNA (negative vs pneumonia) or VinDr-PCXR.
+   Compare directly with base paper A using its pseudo-label threshold (0.90) and
+   report the labelled ratio and CIs it leaves out.
+
+
+
+
+                                                                                    Page 14 of 14
+

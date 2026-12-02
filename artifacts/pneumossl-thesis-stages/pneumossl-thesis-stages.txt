@@ -1,0 +1,263 @@
+PneumoSSL Thesis Stages
+ Nov 13, 2026 · ​Octolock
+
+The thesis is finished in nine stages over about 26 weeks; each stage ends at a gate you
+can check before moving on. Tick tasks here as you finish them and set each stage's
+status in the tracker. The schedule is a suggestion until your defense date is known.
+
+
+At a glance
+
+
+
+
+stage timeline · 9 stages over 26 weeks (suggested)
+
+Stages 0–3 overlap because approvals and hospital labelling take weeks of waiting; start
+them on day one.
+
+
+Stage tracker
+A stage is done only when its gate is met. Stages 3 and 8 run in parallel with the others.
+
+
+
+
+                                                                                         Page 1 of 7
+Stage                Notebooks        Weeks         Gate: done when         Status
+                                      (suggested)
+
+0 · Accounts and     —                1–2           Kaggle, Drive and       ​ Not started
+approvals                                           GitHub ready; ethics
+                                                    request sent;
+                                                    radiologist agreed
+
+1 · Data pipeline    00, 01           1–3           Leakage report all      ​ Not started
+and EDA                                             OK; Table T1 saved;
+                                                    EDA decisions
+                                                    logged
+
+2 · Replicate E0     02               2–4           Supervised within 2     ​ In progress
+                                                    points of 87.66%
+                                                    accuracy over 3
+                                                    seeds; FixMatch
+                                                    result explained
+
+3 · Hospital data    00 (re-run)      1–8           150 test images         ​ Not started
+ready                                               labeled, at least 50
+                                                    pneumonia; local test
+                                                    set frozen
+
+4 · Core             03               5–14          H1 and H2 answered      ​ Not started
+experiments E1–      (optional),                    with 95% CIs on the
+E3                   04, 05                         primary test set
+
+5 · Supporting       06, 07, 08, 09   13–18         E5 and E9 done; TB      ​ Not started
+experiments                                         extension (Stage B)
+                                                    go or no-go decided
+
+6 · Explainability   10, 11           17–19         Grad-CAM sanity         ​ Not started
+and statistics                                      check passed; every
+                                                    table regenerates
+                                                    from code
+
+7 · Web app          12               18–21         App prediction          ​ Not started
+                                                    matches the
+                                                    notebook; demo runs
+                                                    on a laptop
+
+
+
+
+                                                                                      Page 2 of 7
+ Stage               Notebooks       Weeks            Gate: done when         Status
+                                     (suggested)
+
+ 8 · Writing,        —               9–26             Supervisor approves      ​ Not started
+ defense and                                          the thesis; paper
+ paper                                                draft ready
+
+
+
+
+Stage 0 · Accounts and approvals
+Goal: every account and permission the study needs is in place, because ethics and
+radiologist time take the longest to arrive.
+
+    Google account with at least 5 GB free on Drive; notebooks unzipped to
+    MyDrive/pneumossl_notebooks/
+    Kaggle account; RSNA competition rules accepted; API token created;
+    KAGGLE_USERNAME and KAGGLE_KEY added as Colab Secrets
+    GitHub repository created (layout in the Methodology doc, Section 9)
+    Ethics approval requested from the hospital and from DIU for the ~600 local images
+    A radiologist has agreed to label 150 test images, 100 E4 images and rate 100
+    heatmaps, and has given an estimate of their hours
+    PhysioNet credentialing started for VinDr-CXR (optional second external test)
+    Defense date confirmed with your supervisor, so week 1 can be fixed (open question
+    Q7)
+
+Done when: every box above is ticked or has a date by which it will be.
+
+
+Stage 1 · Data pipeline and EDA
+Goal: all public data registered, cached, de-duplicated, split by patient and frozen, and
+looked at before any training.
+
+    Notebook 00 runs to the end on a T4 GPU with Kermany (5,856 images) and RSNA
+    (8,851 normal + 6,012 lung opacity)
+    Epic Chittagong added (3,355 images: train folder = pool, test folder = 2,713-image
+    external test)
+    Duplicate pairs inspected by eye in figures/duplicates.png
+    Leakage report: every line OK
+
+
+
+
+                                                                                         Page 3 of 7
+    Table T1 saved ( tables/T1_datasets.csv )
+    manifests/ and splits/ committed to GitHub
+    Notebook 01 run; the decision-gate questions answered with L.log_decision(...)
+
+Done when: the leakage report is all OK and the EDA decisions are in
+logs/decision_log.md .
+
+
+
+Stage 2 · Replicate the master paper (E0)
+Goal: show that the pipeline reproduces DT-SC's published baseline (Zhang et al., IEEE
+TETCI, 2025, Table II), so every later number can be trusted.
+
+    First run with notebook v1 (seed 42): supervised 87.02% accuracy vs the paper's
+    87.66%; FixMatch 86.54% vs 90.06%
+    Notebook 02 with SEEDS = (0, 1, 2) , 50 epochs, patience 15
+    Table T2 saved; supervised mean within 2 accuracy points of 87.66%
+    FixMatch compared with our supervised run (McNemar per seed); pseudo-label
+    curves read
+    Optional: E0_SPLIT = 'patient' run, to measure how much patient leakage inflates
+    the score
+    Result and explanation written into the Master Plan's progress log
+
+Done when: the supervised check passes over 3 seeds and the FixMatch result, good or
+bad, is explained.
+
+
+Stage 3 · Your hospital's data ready and frozen
+Goal: the ~600 local images become a frozen 150-image labeled test set plus an unlabeled
+pool of about 450. This runs in parallel with Stages 1–2 and gates the main experiment.
+
+    Ethics approval received (Stage 0)
+    Images exported without names or IDs on them; file format noted (DICOM, JPEG or
+    photos of film)
+    patient_id filled for every image from hospital records (images of one patient share
+    an ID)
+    Age group, sex and view (PA or AP) recorded where available
+    150 test images chosen at random by patient (notebook 00 writes a template with a
+    proposal)
+
+
+                                                                                          Page 4 of 7
+    Radiologist labels each test image normal or pneumonia; at least 50 pneumonia cases,
+    otherwise Epic Chittagong becomes the primary test set (decided now, before
+    training)
+    local_labels.csv complete; images and file placed in
+    MyDrive/datasets/local_hospital/
+    Notebook 00 re-run with LOCAL_DIR set; leakage report OK; local roles appended to
+    the frozen split
+
+Done when: the local test set is frozen and its pneumonia count is known.
+
+
+Stage 4 · Core experiments E1, E2, E3
+Goal: measure the public-to-local drop (H1), then answer the main question: does the local
+unlabeled pool help (H2), and how many images are needed (H3)?
+
+    Optional: notebook 03 tuning (validation only), or a decision logged to keep the
+    published defaults
+    Notebook 04: 9 runs (supervised 10% and 100%, FixMatch 10%; 3 seeds); Table T3
+    saved
+    H1 written up: AUROC drop per external test set
+    Notebook 05, E2: 10 runs (with and without the local pool; 5 seeds); Table T4 saved
+    H2 written up from the primary test set: AUROC difference with its 95% CI
+    Notebook 05, E3: pool sizes 150 and 300 added; Table T5 and the dose–response figure
+    saved
+    Results added to the Master Plan's progress log
+
+Done when: H1 and H2 each have an effect size with a 95% CI. A null result is still a result.
+
+
+
+Stage 5 · Supporting experiments E4–E10
+Goal: the experiments that explain and stress-test the main result. E5 is a must; the rest
+can shrink if time runs short (cut E8 to three backbones first).
+
+    Notebook 07: E5 calibration (Table T7, reliability diagrams) and E9 robustness curves
+    Notebook 06: entropy and random selections sent to the radiologist; al_labels.csv
+    returned; 6 runs; Table T6 (H4)
+    Notebook 08: E6 threshold τ, E7 preprocessing, E8 backbones; Tables T8a–c
+    Notebook 09: hybrid models and H6; Table T10
+
+
+
+                                                                                          Page 5 of 7
+    TB extension (Stage B) go or no-go decided with your supervisor and logged
+
+Done when: E5 and E9 are finished, and the Stage B decision is logged.
+
+
+Stage 6 · Explainability and statistics
+Goal: heatmaps you can defend, errors you understand, and every thesis table produced
+by code.
+
+    Notebook 10, step 1: Grad-CAM sanity check passed (if it fails, no heatmap is used as
+    evidence)
+    Pointing game on RSNA boxes beats both baselines (or the limitation is written down)
+    Shortcut test: AUROC with the lungs hidden reported
+    Error gallery and subgroup table saved; radiologist rating sheet sent and
+    ratings.csv returned
+    Notebook 11 regenerates Tables T1–T10 from saved results; tables/ committed to
+    GitHub
+    Every claim checked against the list at the end of notebook 11
+
+Done when: the sanity check is passed or reported, and all tables regenerate without
+typing a number.
+
+
+Stage 7 · Web app
+Goal: a working demo that uploads an X-ray, predicts with the best model or compares
+models, and shows the heatmap.
+
+    Notebook 12 exports the model groups; the self-test prints MATCH
+    pneumossl_app.zip downloaded; backend runs on your laptop with uvicorn
+    main:app
+    Frontend tested with 5 test X-rays (normal and pneumonia), including one DICOM
+    Research-prototype notice visible on the page; screenshots saved for the thesis
+
+Done when: the demo runs offline on your laptop for the defense.
+
+
+Stage 8 · Writing, defense and paper
+Goal: write each chapter as soon as its stage finishes, not all at the end. Starts in week 9.
+
+
+
+
+                                                                                          Page 6 of 7
+   Chapter 1 (introduction, research questions, hypotheses) drafted from the
+   Methodology doc, Section 1
+   Chapter 2 (literature review) from the Quick Start's Q1/Q2 table and gaps
+   Chapter 3 (data and methods) after Stages 1 and 3: Table T1, the frozen split, the
+   protocol
+   Chapter 4 (results) after Stages 4–6: Tables T2–T10 with CIs
+   Chapter 5 (discussion and limitations) from the threats-to-validity table
+   CLAIM 2024 and TRIPOD+AI checklists filled in the appendix
+   Supervisor review of the full draft; corrections done
+   Defense slides and a recorded backup of the demo
+   Paper draft for a Q1/Q2 journal, with code and split files on GitHub
+
+Done when: your supervisor approves the thesis and the paper draft is ready to submit.
+
+
+
+
+                                                                                        Page 7 of 7
+

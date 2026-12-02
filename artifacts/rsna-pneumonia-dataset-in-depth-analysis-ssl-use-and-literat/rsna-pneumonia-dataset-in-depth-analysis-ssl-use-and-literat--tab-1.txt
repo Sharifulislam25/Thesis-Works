@@ -1,0 +1,994 @@
+RSNA Pneumonia Dataset — In-Depth
+Analysis, SSL Use and Literature
+ Nov 22, 2026 · ​Octolock
+
+RSNA Pneumonia is still a strong dataset for this thesis, but its labels are not one uniform
+reference standard. That changes how to read the 0.987 test AUROC and how to build the
+semi-supervised setup. Everything below was recomputed from the raw release files
+(annotations JSON, NIH mapping JSON, NIH Data_Entry_2017_v2020.csv ). There are no
+images in this workspace, so pixel-level checks rely on the project notes.
+
+One-page summary for adult work: ​Adult quick reference
+
+
+Key findings
+ 1. Two labelling regimes in one file. 24,744 images (82%) were read by one radiologist;
+    4,526 were read by three, and 1,380 of those were adjudicated. The rules differ. A
+    single reader's low-probability opacity was turned into "Not Normal". In triple-read
+    images, a single High or Medium opacity vote was enough for "Lung Opacity" (208 of
+    209 such cases, with no adjudication).
+ 2. A single reader catches only 58% of the opacities a three-reader panel finds. On
+    triple-read images, the RSNA reader's sensitivity against the final label is 0.58, with
+    specificity 0.97. The two thoracic (STR) readers reach 0.75 and 0.70. Pairwise κ is 0.49–
+    0.53.
+ 3. Missed opacities land in "Not Normal", not in "Normal". Only 3.3% of images a single
+    reader called Normal became opacity under triple reading. Of those called Not
+    Normal or low-probability opacity, 33% did. So the binary Normal-vs-Opacity task
+    leaves the hard, borderline cases out by construction. That is one reason the task is so
+    easy (linear probe 0.97+).
+ 4. The "Not Normal" pool hides about 3,300 opacities (≈30%). This is the estimate for
+    the 11,082 single-read Not Normal images, 1,596 of which are explicit low-probability
+    opacity reads. For SSL this pool is a mixed unlabelled set, not a pure "other disease"
+    set.
+ 5. The single reader matters a lot. The six RSNA readers each got a random ~5,000
+    images (same stratum mix within ±1.3 points). Yet their binary opacity rates range
+    from 27.6% to 56.8%. The label depends on who read the image.
+
+
+
+
+                                                                                       Page 1 of 24
+ 6. Triple-read boxes are about 40% smaller. They are the intersection of the readers'
+    boxes (median 3.8% of the image vs 6.5% for single reads). This affects Grad-CAM
+    IoU and energy-in-box.
+ 7. Patient history is a stronger shortcut than view. Follow-up number plus images per
+    patient predicts opacity with AUROC 0.855, versus 0.789 for view alone. Combining
+    both gives 0.892. Prevalence rises from 10% at follow-up 0 to 88% at follow-up >20.
+    Very likely the CNN sees this through tubes, lines and portable technique.
+ 8. Within-patient labels are strongly correlated. P(opacity | the patient's previous
+    image was opacity) is 0.91, against 0.22 otherwise. A patient-disjoint split is
+    mandatory (yours is).
+ 9. Low-label subsets are fragile. At 1% labels a few heavy patients dominate: one
+    patient can supply up to 31–39% of a 1% subset. The positive rate swings 0.23–0.65 if
+    patients are drawn at random, or 0.34–0.58 if drawn class-proportionally. This explains
+    the 62% vs 36% you saw across seeds.
+10. Age (2018) is not the problem. The dataset is still used in 2024–2026 Q1 papers and
+    foundation-model benchmarks. The real limits are single-site NIH data, 8-bit
+    downsampled images and the label regimes above. Still no 2024–2026 journal paper
+    runs classic SSL with labelled + unlabelled RSNA images, so the gap holds.
+
+
+What the dataset is
+RSNA Pneumonia is 30,000 frontal chest X-rays from NIH ChestX-ray14 (CXR8), relabelled
+by radiologists for pneumonia-like lung opacity, with boxes. It was built by RSNA and the
+Society of Thoracic Radiology for the 2018 Kaggle challenge and described in Shih et al.,
+Radiology: AI 2019. The underlying NIH images come from one hospital (NIH Clinical
+Center), acquired 1992–2015, and were released as 8-bit PNGs. RSNA converted them to
+1024×1024 DICOMs with age, sex and view in the header.
+
+How the 30,000 were sampled (the mapping file's subset_init_label , checked against
+NIH labels):
+
+
+
+
+                                                                                        Page 2 of 24
+ Stratum          Images    Definition (verified)          Final: Normal /       Opacity rate,
+                                                           Not Normal /          binary task
+                                                           Opacity
+
+ NIH              15,000    every image has                3,705 / 6,009 /       58.0%
+ pneumonia-                 Infiltration (82.5%),          5,113
+ like                       Consolidation (19.5%) or
+                            Pneumonia (6.0%)
+
+ NIH other        7,500     any other NIH finding,         1,450 / 4,640 /       47.7%
+ finding                    none of those three            1,325
+
+ NIH No           7,500     NIH "No Finding"               4,635 / 2,139 / 668   12.6%
+ Finding
+
+
+The sampling was by NIH label, not by patient or prevalence. So the 42% opacity rate of
+the binary task is an artefact of the design, not a clinical prevalence.
+
+Files you work with (adjudicated release from RSNA's S3):
+
+
+ File                                   What it holds                Notes
+
+  pneumonia-challenge-                  MD.ai export: 7 label        groups: Team 1 (RSNA
+ annotations-adjudicated-               groups, 83,809               readers), Team 2 and
+ kaggle_2018.json                       annotations                  Team 2a (STR readers),
+                                                                     Adjudication, QA,
+                                                                     Calculated (final),
+                                                                     Default
+
+  pneumonia-challenge-dataset-          30,000 rows: NIH             the only link from an
+ mappings_2018.json                      img_id , original NIH       image to its NIH patient
+                                        labels, sampling
+                                        stratum, DICOM UIDs
+
+  Data_Entry_2017_v2020.csv             NIH metadata: age, sex,      the 2020 version fixes
+                                        view, follow-up #,           the >100 ages (none left)
+                                        original size, pixel
+                                        spacing
+
+ Images zip (4.0 GB)                    30,000 DICOMs,               not in this workspace
+                                        1024×1024, 8-bit
+
+
+
+
+                                                                                             Page 3 of 24
+ File                                    What it holds              Notes
+
+  pneumonia-challenge-dataset-           here: an S3 "Access        re-download if you need
+ adjudicated-kaggle_2018.json            Denied" XML page, not      it; nothing in the analysis
+                                         data                       needs it
+
+
+Final ("Calculated") labels: Lung Opacity 7,106 · Normal 9,790 · No Lung Opacity / Not
+Normal 12,788 · no final label 316. Views: 16,248 PA and 13,752 AP. 12,274 NIH patients, up to
+75 images each. 1,511 images are from patients under 18 by the v2020 CSV.
+
+Kaggle files vs this release. The Kaggle stage-2 training CSV has 26,684 images with a 2-
+class target; the 3,000 stage-2 test images came from the triple-read pool and have no
+labels there. The adjudicated release adds those 3,000, the Not Normal class explicitly,
+every reader's raw read, and the NIH patient mapping. Your Kaggle-track notebook
+therefore holds few triple-read images; the adjudicated track holds all 4,526.
+
+
+Label scheme and how final labels were made
+Each reader chose one of five labels: Lung Opacity at High, Medium or Low probability
+(with boxes), No Lung Opacity / Not Normal, or Normal. Readers could also flag Question
+or Exclude. The final "Calculated" group collapses this to three classes: Lung Opacity
+(with boxes), No Lung Opacity / Not Normal (an abnormality that is not a pneumonia-like
+opacity, or an opacity the reader rated low probability) and Normal. In total 18 board-
+certified radiologists from 16 institutions took part: 6 RSNA readers with about 5,000
+images each, and 12 STR thoracic radiologists who mainly read the test pool (Shih et al.
+2019).
+
+
+
+
+                                                                                           Page 4 of 24
+label derivation · rules recovered from the released JSON, checked against Shih et al. 2019
+
+What the released file actually does, checked image by image:
+
+
+ Situation                        Images          Rule in the file              Evidence
+
+ Single read, High/Med            5,358           → Lung Opacity, boxes         5,188 Opacity, 4 Not
+ opacity                                          copied from the reader        Normal, 166 no final label;
+                                                                                282 of 300 sampled box
+                                                                                sets identical
+
+ Single read, Low-prob            1,641           → Not Normal, boxes           1,596 Not Normal, 1
+ opacity                                          dropped                       Opacity, 44 no final label
+
+ Triple read, exactly 1           209             → Lung Opacity                208 of 209
+ High/Med vote, not                               (minority positive
+ adjudicated                                      kept)
+
+ Triple read, 0 High/Med          2,132           majority of Normal vs         1,349 Normal, 774 Not
+ votes, not adjudicated                           Not Normal                    Normal, 9 no label
+
+ Adjudicated (1,350 of            1,380           one of two senior STR         of single-vote positives
+ them triple-read)                                readers decides               sent to adjudication, 231
+                                                                                kept as Opacity and 226
+                                                                                turned to Not Normal
+
+
+
+
+                                                                                                       Page 5 of 24
+ Situation                  Images         Rule in the file           Evidence
+
+ Triple read, overlapping   2,753 final    intersection of            median IoU 0.993 with
+ boxes                      boxes          overlapping High/Med       the recomputed
+                                           boxes                      intersection
+
+ Double read (RSNA +        730            STR read used, RSNA        as stated in the paper
+ STR)                                      read ignored
+
+
+One difference from the paper: Shih et al. describe the categorical label as the majority of
+three votes. In the released file, a single High/Medium opacity vote among three is
+enough for Lung Opacity, even without adjudication. Cite the file's behaviour, not the
+paper's wording, when you describe your reference standard.
+
+316 images have no final label: 76 single-read Exclude, 210 single reads with an opacity
+box but no Calculated entry, 21 multi-read cases and a few Question flags. Your pipeline
+drops them, which is correct.
+
+
+Label quality: agreement and reader effects
+The labels are moderately reliable and strongly reader-dependent. On the 4,512 labelled
+triple-read images, Fleiss κ for opacity vs rest is 0.51. Pairwise Cohen κ is 0.49 (RSNA–STR
+A), 0.50 (RSNA–STR B) and 0.53 (STR–STR). All three readers agree on 71% of images for
+opacity vs rest, and on 54% for the three classes.
+
+Scored against the final panel label on those same images:
+
+
+ Reader slot                                   Sensitivity    Specificity   PPV    Called
+                                                                                   opacity
+
+ RSNA reader (the same pool that single-       0.58           0.97          0.93   22.7%
+ read 82% of the data)
+
+ STR reader A                                  0.75           0.96          0.92   29.6%
+
+ STR reader B                                  0.70           0.96          0.92   27.5%
+
+
+The final label is positive in 36.3% of these images, more than any single reader calls. That
+is the "any High/Med vote" rule at work. Single readers are specific but miss many
+opacities, so single-read labels are mostly one-sided noise (missed positives), not random
+flips.
+
+
+
+                                                                                             Page 6 of 24
+Where the missed positives go. On triple-read images, of the 1,639 final opacities the
+RSNA reader had called 950 opacity, 280 low-probability opacity, 357 Not Normal and only
+52 Normal. Of 1,580 images the RSNA reader called Normal, 85% stayed Normal and 3.3%
+became opacity. So the Normal class is fairly clean, while the Not Normal class absorbs
+the borderline opacities.
+
+Same stratum, different label rate. Under the same sampling stratum, triple-read images
+are labelled opacity more often: 68.5% vs 55.6% (pneumonia-like stratum), 65.1% vs
+43.7% (other finding) and 18.2% vs 11.5% (No Finding). Part of this is selection: the triple-
+read pool has more low-probability first reads (10.3% vs 6.5%). Part is the any-vote rule.
+
+
+
+
+adjudicated release, Team 1 single reads only (images with a final Normal or Opacity label) · readers relabelled
+A–F by rate
+
+The six RSNA readers each read a random ~5,000 images, with almost identical stratum
+mixes (pneumonia-like 49.0–51.5%, No Finding 24.3–26.2%). Their call rates still differ by
+29 points, and a logistic model with stratum as covariate rejects "no reader effect" (p <
+10⁻¹⁰⁰). Reader E is also the heaviest user of low-probability calls (14.4% of reads), which
+the release then turned into Not Normal. Implication: in 82% of the data the label partly
+reflects who read the image, not only what is in it. Noise-robust losses, soft labels for
+borderline cases, or reporting results on the triple-read subset are all defensible
+responses.
+
+
+
+
+                                                                                                           Page 7 of 24
+Bounding boxes
+The 7,106 opacity images carry 11,390 final boxes, mostly one per lung. How a box was
+made depends on how the image was read, so box-based XAI metrics are not comparable
+across the two regimes.
+
+
+ Property                                  Value
+
+ Boxes per image                           1: 3,030 · 2: 3,892 · 3: 160 · 4: 24
+
+ Laterality (box centre left/right of      bilateral 56.1% · patient-right only 26.3% ·
+ midline)                                  patient-left only 17.6%
+
+ Area, share of the 1024² image            median 5.7% (IQR 3.3–9.6%; 5th–95th pct 1.5–
+                                           16.7%)
+
+ Area, single-read vs triple-read          median 6.5% vs 3.8%; the paper reports means
+                                           of 77,663 vs 51,063 px²
+
+ Area by view                              AP 6.3% vs PA 3.9% (about 92 vs 62 cm² using
+                                           NIH pixel spacing)
+
+ Boxes per image by view                   AP: 62% have two boxes · PA: 69% have one
+
+ Vertical position                         median box centre at 52% of image height; 58%
+                                           of boxes in the lower half
+
+ Shape                                     median height/width 1.42 (tall, along the lung)
+
+ Agreement between the two STR             best-match IoU median 0.41; 36% of boxes reach
+ readers                                   IoU ≥ 0.5; 11% overlap not at all
+
+
+Three consequences for your XAI section:
+
+   Box IoU is capped by reader agreement. Two expert readers reach a median IoU of
+   0.41 with each other. Your Grad-CAM IoU of 0.242 should be read against that ceiling,
+   not against 1.0.
+   Report pointing game and energy-in-box separately for single- and triple-read
+   images. Triple-read boxes are intersections, so the same heat map scores lower there.
+   AP opacities are bigger and more often bilateral. But the AP vs PA gap in energy-in-
+   lung (0.52 vs 0.19) mostly reflects prevalence (75% vs 19% positives; negatives score
+   0.12). Compare AP and PA within positives only.
+
+
+
+
+                                                                                          Page 8 of 24
+Patients, follow-up and leakage
+The 30,000 images come from 12,274 NIH patients, and sicker patients have many more
+images. The Kaggle patientId is one per image, so it cannot be used to group patients;
+only the mapping file's img_id prefix can.
+
+      Images per patient: mean 2.44, median 1, maximum 75; 39% of patients have 2+
+      images. The top 1% of patients (122) hold 11.7% of all images.
+      Binary task, adults: 15,883 images from 8,718 patients. 2,543 patients have 2+ images,
+      and 28.6% of those have both Normal and Opacity images.
+      Label persistence: if a patient's previous image was opacity, the next one is opacity
+      91.1% of the time, against 22.3% otherwise (base rate 41.7%).
+
+
+Follow-up # (NIH) Opacity rate Images         Images per patient Opacity rate Images
+
+0 (first visit)    10.2%       4,397          1                 10.5%        4,969
+
+1–5                32.6%       5,264          2–3               24.7%        3,512
+
+6–20               61.5%       3,889          4–10              55.4%        3,781
+
+>20                88.3%       2,333          >10               86.5%        3,621
+
+
+Three consequences:
+
+ 1. A random image-level split leaks. About 58% of test images would share a patient
+    with training. Your patient-disjoint StratifiedGroupKFold is correct; say so explicitly in
+    the methods, because many 2024–2026 papers still split by image (accuracies of 0.98–
+    0.99 in Chandra 2025 and Durbhakula 2025 are likely this).
+ 2. Heavy patients are mostly positive inpatients. They carry tubes, lines and portable
+    AP technique, which a CNN can read. This is a shortcut route that view stratification
+    does not remove (next section).
+ 3. Low-label subsets are dominated by a few patients unless you cap them (section on
+    SSL).
+
+
+
+Demographics, view and acquisition shortcuts
+View is a strong confounder, and patient history is a stronger one. In adults on the binary
+task, 42.3% of images are AP; opacity prevalence is 75.5% on AP and 16.8% on PA. The
+prevalence gap holds at every age (AP 70–88%, PA 15–28% across decades).
+
+Adjusted odds ratios for opacity (logistic regression, errors clustered by patient):
+
+
+
+                                                                                         Page 9 of 24
+ Factor                                               OR (95% CI)
+
+ AP vs PA                                             6.71 (6.03–7.48)
+
+ Each doubling of the patient's image count           2.10 (2.01–2.20)
+
+ Age, per 10 years                                    1.17 (1.13–1.22)
+
+ Male vs female                                       0.99 (0.88–1.12), no effect
+
+
+Acquisition fields mostly re-encode view. There are 1,815 distinct original image sizes.
+The most common, 2500×2048 (34% of images), is 78% AP with 64% prevalence;
+2992×2991 is PA-only with 17%. Pixel spacings 0.143 and 0.194 mm are PA-only; 0.168 and
+0.139 mm are about 75% AP. The DICOMs are all resized to 1024×1024, so the original
+aspect ratio survives only as anatomical stretching, but it is there.
+
+
+
+
+adjudicated release + NIH v2020 CSV · 15,883 adult Normal/Opacity images, 8,718 patients · gradient-boosted
+trees · CNN value from your notebook v3 test set (different split, for scale only)
+
+Inside AP or inside PA, view-and-demographic models are at chance (0.49–0.58). Patient
+history still reaches 0.82 within AP and 0.75 within PA. Your notebook does not feed
+metadata to the CNN, which is right. But it cannot stop the CNN from reading the visual
+correlates of long hospital stays. Two cheap checks: (1) report the CNN's AUROC within
+follow-up = 0 images and within patients with one image only; (2) add the history-only
+baseline next to your current metadata baseline (val 0.857 with age+sex+view).
+
+
+
+
+                                                                                                      Page 10 of 24
+NIH labels vs RSNA labels, and what "Not Normal" is
+The NIH text-mined labels are a poor proxy for RSNA opacity, and the Not Normal class is
+a mixture rather than one category. Rows below are NIH findings (an image can have
+several); columns are the RSNA final label, adults only.
+
+
+ NIH finding        Images   RSNA Opacity   RSNA Not Normal     RSNA Normal
+
+ Infiltration       11,545   33.1%          39.4%               27.5%
+
+ No Finding         7,060    8.8%           29.2%               61.9%
+
+ Effusion           5,107    34.3%          58.7%               7.0%
+
+ Atelectasis        4,424    24.1%          61.8%               14.1%
+
+ Consolidation      2,715    43.5%          48.0%               8.4%
+
+ Nodule             2,284    23.9%          54.5%               21.6%
+
+ Mass               2,056    26.5%          65.1%               8.4%
+
+ Pneumothorax       1,726    26.0%          66.8%               7.2%
+
+ Edema              990      55.4%          39.8%               4.8%
+
+ Pneumonia          825      45.6%          38.5%               15.9%
+
+
+Notes:
+
+    Only 46% of NIH "Pneumonia" images are RSNA opacity, and 623 NIH "No Finding"
+    images are. This is why the RSNA relabelling exists, and why Bernhardt et al. 2022
+    (NoisyCXR) used NIH vs RSNA labels as a real label-noise benchmark.
+    Only 47% of the RSNA Normal class carries NIH "No Finding"; the rest had some NIH
+    finding that the RSNA reader judged not present or not relevant.
+
+The adult Not Normal pool (12,315 images) that you plan to use as unlabelled data:
+
+
+ Property                                     Value
+
+ Sampling stratum                             NIH pneumonia-like 46.7% · other finding
+                                              36.6% · No Finding 16.8%
+
+
+
+
+                                                                                     Page 11 of 24
+ Property                                        Value
+
+ Top NIH findings                                Infiltration 22.5% · Effusion 14.8% ·
+                                                 Atelectasis 13.5% · No Finding 10.2% · Mass
+                                                 6.6% · Consolidation 6.5% · Nodule 6.2% ·
+                                                 Pneumothorax 5.7%
+
+ Explicit low-probability opacity reads          13.9%
+
+ Estimated hidden opacities (what a 3-reader     ≈ 30% (about 2,350 from Not Normal reads +
+ panel would call opacity)                       960 from low-probability reads, out of 11,082
+                                                 single-read images)
+
+ AP share                                        48.6% (Normal 17.8%, Opacity 76.7%)
+
+ Mean age                                        50.5 (Normal 46.6, Opacity 47.8)
+
+
+So the pool is not "out-of-distribution other diseases". It sits between the two classes on
+every axis: view, labels and findings. About a third of it is plausible positives, and the rest
+are effusions, atelectasis, masses and similar. For SSL that is a realistic class-mismatched,
+partly in-distribution pool, which is good for the thesis story. But a confidence-only
+pseudo-labeller will label many of these images positive, and it will sometimes be right.
+
+
+Your notebook: what it does and what this changes
+The notebook design is sound; the analysis adds four reporting checks and one sampling
+fix. This section is built from the project notes (Part 1 v2, Parts 2–5, version-3 run of 21–22
+Nov) because the .ipynb itself is not in this workspace.
+
+Two data tracks exist, and the thesis should name one.
+
+
+                          Kaggle-file track (notebook        Adjudicated-release track (data-
+                          v3/v4, has results)                prep notebook)
+
+ Source                   Kaggle stage-2 CSVs, 26,684        RSNA S3 release, 30,000 images,
+                          images + NIH mapping JSON          Calculated labels
+
+ Labels                   Kaggle target (2 classes) +        Calculated group; Not Normal
+                          detailed class                     explicit
+
+ Triple-read images       few (the 3,000 Kaggle test         all 4,526
+                          images are absent)
+
+
+
+
+                                                                                          Page 12 of 24
+                           Kaggle-file track (notebook         Adjudicated-release track (data-
+                           v3/v4, has results)                 prep notebook)
+
+ Adults, binary task       14,016 images, 40.15% opacity       15,912 images, 41.7% opacity
+
+ Split                     patient-level SGKF on class ×       patient-disjoint 80/10/10, seed
+                           view: 11,064 / 1,500 / 1,452        2026: 12,732 / 1,590 / 1,590
+
+ Not Normal pool           8,970                               9,858
+ (train patients)
+
+
+Part by part, with what this analysis changes:
+
+
+ Part               What it does               Status                   Change suggested by
+                                                                        this analysis
+
+ 1. Data            NIH patient mapping;       done (v2)                Add n_reads / triple-
+                    drop age < 18 and 1                                 read flag and the RSNA
+                    duplicate; patient-level                            reader id to the image
+                    split; lung crop (both                              table. Cap images per
+                    lungs + plausible size,                             patient in low-label
+                    else full image); SSL                               subsets (next section).
+                    subsets 1–100% × 3
+                    seeds
+
+ 2. Baselines       metadata (view, age,       done: test AUROC         Add the patient-history
+ + CNN              sex), linear probe,        0.987 (0.981–0.992)      baseline (follow-up #,
+                    DenseNet-121 512 px                                 images per patient).
+                    with CLAHE + lung                                   Report test AUROC
+                    crop; Youden threshold                              separately on triple-
+                    on val; patient                                     read images and on
+                    bootstrap CIs                                       follow-up-0 / single-
+                                                                        image patients.
+
+ 3. XAI             Grad-CAM pointing          done                     Read IoU against the
+                    game 0.704, energy in                               reader–reader ceiling
+                    box 0.389, IoU 0.242,                               (median 0.41). Split
+                    energy in lungs                                     single- vs triple-read
+                                                                        boxes. Compare AP vs
+                                                                        PA within positives only.
+
+
+
+
+                                                                                              Page 13 of 24
+ Part             What it does               Status                   Change suggested by
+                                                                      this analysis
+
+ 4. Ablations     8 one-switch ablations,    CLAHE-off crashed        Unchanged. At AUROC
+                  paired bootstrap           after epoch 10 (RAM);    0.98 the test-set SE is
+                  ΔAUROC                     resume from              about 0.004, so ablation
+                                              last.pt                 deltas under ~0.01 will
+                                                                      rarely be significant.
+
+ 5. Label-        1–50% × 3 seeds, ≈         not run                  This is where the thesis
+ fraction         1,500 updates per run,                              result lives. Fix subset
+ curve            linear probe on the                                 sampling first; expect
+                  same subsets                                        AUROC in the 0.85–0.95
+                                                                      range where the test
+                                                                      set has more resolving
+                                                                      power (SE 0.006–0.011).
+
+
+Statistical resolving power of your test set (625 positives, 827 negatives, Hanley–McNeil
+SE, unpaired): AUROC 0.98 → SE 0.004; 0.95 → 0.006; 0.90 → 0.009; 0.85 → 0.011; 0.80 →
+0.012. Paired bootstrap comparisons, as you already do, are tighter than these.
+
+
+How to use RSNA for semi-supervised learning
+RSNA supports a clean SSL design: a small labelled set from one distribution, a large
+unlabelled set from the same hospital that partly mismatches the classes, and a test set
+with a stronger reference standard. Recommended setup:
+
+
+ Component              Choice                                Why
+
+ Task                   Binary Lung Opacity vs Normal         matches phase 1; keeps results
+                        (adults)                              comparable
+
+ Labelled set L         1, 5, 10, 20% of training images, 3   1–10% is where SSL can beat
+                        seeds, nested, scheme D below         supervised (100% is already
+                                                              0.99)
+
+ Unlabelled pool U,     the rest of the training Normal +     classic SSL; matched classes;
+ setting 1              Opacity images, labels hidden         gives the upper bound for SSL
+                                                              gain
+
+
+
+
+                                                                                            Page 14 of 24
+ Component             Choice                               Why
+
+ Unlabelled pool U,    U1 + training Not Normal images      realistic class mismatch: ≈30%
+ setting 2             (≈ 9,000–10,000)                     hidden opacities, the rest other
+                                                            findings; this is where FAPL's
+                                                            gating should matter
+
+ Validation            patient-disjoint val, labelled (as   thresholds and early stopping;
+                       now)                                 consider also a small labelled val
+                                                            to mimic low-label reality
+
+ Test                  patient-disjoint test; report all    triple-read labels are the closest
+                       images AND the triple-read           to a reference standard
+                       subset
+
+ Baselines             supervised on L only; Mean           the gap in the literature is
+                       Teacher; FixMatch (or MT +           exactly this comparison on RSNA
+                       pseudo-label); FAPL
+
+ Metrics               AUROC, AUPRC with patient            as in your Part 2
+                       bootstrap CIs; paired Δ vs
+                       supervised at each fraction
+
+ Pseudo-label audit    precision of accepted pseudo-        lets you show why gating helps
+                       labels on U1 (labels known); on
+                       U2, agreement with Not Normal
+                       low-probability reads
+
+
+Fix the subset sampler first. Heavy patients are mostly positive, so patient-level sampling
+makes the positive rate swing at 1%. Your seeds gave 62% vs 36%.
+
+
+
+
+                                                                                          Page 15 of 24
+simulation on a random 80% patient split of adult Normal/Opacity images (12,568 images, 6,974 patients) · 200
+seeds per scheme and fraction
+
+Scheme D (shuffle patients, take at most 3 images per patient, stop each class at its image
+quota) gives the exact training prevalence at every fraction. It also caps any single patient
+at 2.4% of a 1% subset and adds about 13 more patients to it (86 vs 74). Capping without
+quotas (scheme C) is worse: it drops prevalence to 32–33%, because the capped patients
+are the positive ones. Keep the subsets nested by using one patient order per seed for all
+fractions, and check nesting in code (the cap can occasionally break it).
+
+Practical points for the SSL code:
+
+    Augmentations. Weak view = your light preset (±10°, ±5% shift, 0.9–1.1 scale, ±10%
+    brightness/contrast, no flip). Strong view (FixMatch) = add RandAugment-style
+    intensity ops, Gaussian noise or blur, and cutout on the lung crop. Avoid horizontal
+    flip: it moves the heart and puts boxes on the wrong side.
+    Class balance in U. U2 is about 49% AP, while L is 42% AP. Use distribution alignment
+    or per-class thresholds (as CLCP-MT and your FAPL plan do), not a single global
+    confidence threshold.
+    Unlabelled-to-labelled ratio. At 1% you have about 110–125 labelled images against
+    about 12,000 unlabelled ones. Use a fixed μ (e.g. 7 unlabelled per labelled in a batch)
+    and count training in steps, not epochs (you already scale to ≈ 1,500 updates).
+
+
+
+
+                                                                                                       Page 16 of 24
+    Patient grouping in U. Several images of the same patient in U make consistency
+    targets correlated. It is harmless for training, but never let a test patient's images into
+    U.
+    Lung gate for FAPL. About 92% of box area falls inside the torchxrayvision lung
+    masks, and opacities can blur lung borders (Ning et al. 2025). Treat "inside the lung
+    mask" as soft (e.g. ≥ 50% of CAM energy in the dilated mask), not as a hard rule.
+    Soft labels as a bonus. Single-read low-probability opacities and the three-reader
+    vote counts can serve as soft targets (0.3 or votes/3). That is a natural ablation for a
+    label-noise discussion.
+
+
+Is a 2018 dataset a problem?
+No, its age is not a weakness by itself, and you are right to think so. It is still a standard
+benchmark, and examiners accept it when the specific limits are named.
+
+Evidence that it is current:
+
+    A systematic review of AI for pneumonia diagnosis (Frontiers in Digital Health, 2026)
+    lists RSNA among the most frequently used pneumonia datasets, next to Kermany
+    and ChestX-ray14 (review).
+    Your literature matrix holds 28 journal papers (Q1–Q3) from 2024–2026 that use it
+    directly, including Nature Machine Intelligence (RAD-DINO), NEJM AI (BiomedCLIP),
+    IEEE TMI and Scientific Reports.
+    RSNA re-registered the dataset in its RSNA Atlas catalogue in November 2025 with a
+    new DOI (Atlas card).
+    Its expert-relabelled pneumonia labels are still used as the clean reference against
+    NIH's noisy labels in 2026 label-noise work (arXiv 2604.25845).
+
+The real limits, and what to write about each:
+
+
+ Limit                            Why it matters                   What to do in the thesis
+
+ One hospital (NIH Clinical       scanner, population and          external test on VinDr-CXR
+ Center), images 1992–2015        practice shift; models may       (planned) and, later,
+                                  not transfer                     Bangladeshi data
+
+ 8-bit PNG, downsampled,          less dynamic range than          train at 512 (done); mention
+ 1024² DICOM wrapper              modern 12–16-bit CXR             it; CLAHE ablation covers
+                                                                   contrast
+
+
+
+
+                                                                                              Page 17 of 24
+ Limit                             Why it matters                     What to do in the thesis
+
+ Label = "pneumonia-like           no clinical history, labs or       call the task opacity
+ opacity", not confirmed           microbiology                       detection; avoid the word
+ pneumonia                                                            "diagnosis"
+
+ 82% single-read labels,           noisy training labels, one-        report triple-read test
+ strong reader effect              sided (missed positives)           subset; consider soft labels
+
+ Pre-COVID                         no COVID patterns                  irrelevant for adult bacterial
+                                                                      or viral pneumonia; one
+                                                                      sentence
+
+ Pretrained models may have        RAD-DINO, Ark+,                    state which weights saw NIH
+ seen it                           BiomedCLIP-style models            images; you already exclude
+                                   and torchxrayvision -nih/-         the torchxrayvision weights
+                                   rsna/-all weights trained on       trained on them. RAD-DINO
+                                   NIH or RSNA                        used for the kNN gate is
+                                                                      trained on data that include
+                                                                      NIH images: say so and keep
+                                                                      it frozen
+
+
+A suggested sentence for the methods: "We use the RSNA Pneumonia Detection
+Challenge release (Shih et al., 2019), still a standard benchmark in 2024–2026 work. To
+address its single-site origin and single-reader training labels, we split by patient, report
+results on the triple-read subset, and test externally on VinDr-CXR."
+
+
+
+Literature: 2024–2026 papers and semi-supervised work
+The gap still holds: no 2024–2026 journal paper trains a classic semi-supervised classifier
+(Mean Teacher, pseudo-labelling, FixMatch, MixMatch) on labelled + unlabelled RSNA
+images. This section merges your existing sheet (RSNA literature review: 28 + 30 papers,
+rounds 1–4, 17–18 Nov) with today's update searches.
+
+Journal papers 2024–2026 that used RSNA directly (28)
+
+
+ Paper              Journal           Category              How RSNA was       Key point for you
+                    (SJR)                                   used
+
+ Wu 2024            Sci Rep (Q1)      detection             train + test       anchor-free
+                                                                               detector, AP 51.5
+
+
+
+
+                                                                                                 Page 18 of 24
+Paper            Journal        Category          How RSNA was      Key point for you
+                 (SJR)                            used
+
+Wang 2024        Sci Rep (Q1)   detection         train + test      CAM vs boxes, like
+                                (weakly           with NIH          your pointing game
+                                supervised)
+
+Yao 2024         Sci Rep (Q1)   detection,        RSNA ↔ VinDr      same RSNA→VinDr
+                                unsupervised                        pairing as your plan
+                                DA
+
+Yu & Pei 2024    Entropy        unlabelled data   labelled source   closest to SSL;
+                 (Q2)           (DA + pseudo-     → unlabelled      confidence-
+                                labels)           Kermany           selected pseudo-
+                                                                    labels
+
+Rahman           IEEE TMI       unlabelled data   1 of 7 anomaly    checkpoint choice
+Siddiquee 2026   (Q1)           (model            benchmarks        without labelled val
+                                selection)
+
+Neo 2026         BMC Res        teacher–          zero-shot         teacher AUC 0.746
+                 Notes (Q3)     student (KD)      external test     on balanced RSNA
+
+Pérez-García     Nat Mach       self-supervised   downstream        your FAPL kNN
+2025 (RAD-       Intell (Q1)    encoder           benchmark         encoder;
+DINO)                                                               pretraining saw NIH
+
+Ma 2025 (Ark+)   MedIA (Q1)     foundation        one of 6          weights saw RSNA:
+                                model             pretraining       do not evaluate on
+                                                  sets              RSNA
+
+Singh 2025       IEEE SPL       self-supervised   downstream,       up to +5% under
+                 (Q1)                             limited labels    limited supervision
+
+Singh 2024       IEEE JBHI      self-supervised   downstream        NIH pretraining,
+(MLVICX)         (Q1)                                               RSNA downstream
+
+Zhang 2025       NEJM AI        vision–           zero/few-shot     few-shot baseline
+(BiomedCLIP)     (unranked)     language          benchmark         for low-label
+                                                                    settings
+
+Al Gharib 2026   JIIM (Q1)      frozen            train + test      DINOv3+SAM,
+                                foundation                          RSNA AUC 0.871
+                                features
+
+
+
+
+                                                                                   Page 19 of 24
+Paper            Journal        Category           How RSNA was     Key point for you
+                 (SJR)                             used
+
+Hao 2025         Front          vision–            train + test     low relevance
+                 Physiol (Q2)   language
+                                retrieval
+
+Kulkarni 2026    Sci Rep (Q1)   transfer           resolution       low resolution hurts
+                                learning           study            external transfer
+
+Ha 2026          IET Image      transfer           Kermany →        acc 84.5% on RSNA
+                 Proc (Q2)      learning           RSNA test        vs 98.6% Kermany
+
+Javier-          Appl Sci       transfer           Kermany →        RSNA acc 71–86%
+Tarapaqui 2026   (Q2)           learning           RSNA test
+
+Joseph &         Res Biomed     foundation         train with NIH   check NIH/RSNA
+Anitha 2026      Eng (Q3)       features + lung                     overlap
+                                mask
+
+Nwohiri 2026     Periodica      transfer           train + test     hyperparameter
+                 Polytech       learning                            search
+                 (Q3)
+
+Usman 2025       Algorithms     transfer           all 26,684       assumes Kaggle IDs
+                 (Q2)           learning                            are patients (they
+                                                                    are not)
+
+Chandra 2025     Appl Sci       frozen features    all 26,684       acc 0.98, likely
+                 (Q2)           + NGBoost                           image-level leakage
+
+Durbhakula       IETE J Res     custom             train + test     acc 99.2%, likely
+2025             (Q3)           classifier                          leakage
+
+Lafraxo 2024     MTAP (Q1)      custom             with Kermany     RSNA 88.9% vs
+                                classifier                          Kermany 99.9%
+
+Haque 2024       Heliyon (Q1)   custom             small subset     very high accuracy
+                                classifier,                         on small subset
+                                limited data
+
+Haupt 2026       Sci Rep (Q1)   explainability /   patient-level    AUROC 0.859;
+                                fairness           test             Grad-CAM in-lung
+                                                                    metric
+
+
+
+
+                                                                                    Page 20 of 24
+ Paper                Journal        Category           How RSNA was       Key point for you
+                      (SJR)                             used
+
+ Cieri 2026           CMPB (Q1)      explainability     external test      MIMIC →
+                                                                           RSNA/VinDr
+
+ Matthew 2026         IEEE JBHI      explainability /   with CheXpert,     low relevance
+                      (Q1)           robustness         NIH
+
+ Trînc 2026           Appl Sci       severity from      boxes → 4          now published
+                      (Q2)           box extent         grades             (Appl Sci
+                                                                           16(16):7964, Aug
+                                                                           2026); your sheet
+                                                                           still has the
+                                                                           preprint DOI
+
+ Ning 2025            Pattern        image              opacity images     opacities blur lung
+                      Recogn Lett    translation                           borders (lung-gate
+                      (Q1)                                                 risk)
+
+
+Semi-supervised papers that used RSNA directly (all before 2024 or not journal):
+
+
+ Paper                  Venue               Method                      How RSNA was used
+
+ Calderon-Ramirez       Applied Soft        MixMatch with               RSNA pneumonia +
+ 2021                   Computing (Q1)      imbalance correction        normal, 10–90 labelled
+                                                                        images
+
+ Pham 2022              Electronics (Q2)    teacher–student             RSNA + VinBig boxes
+                                            pseudo-boxes                train the teacher
+
+ Ji 2022 (Point         MICCAI 2022         weakly semi-supervised      RSNA boxes + point
+ Beyond Class)                              detection                   labels
+
+ Sato 2023              iScience (Q1)       self-supervised             normal-only training on
+ (AnatPaste)                                anomaly detection           RSNA
+
+ Bernhardt 2022         Nat Commun          active label cleaning       RSNA labels as clean
+ (NoisyCXR)             (Q1)                (label noise, not SSL)      reference vs NIH labels
+
+ Kaggle 2018, 18th-     grey literature     Mean Teacher with           3-class AUC 0.853 →
+ place solution                             ChestX-ray14 as             0.897 with Mean
+                                            unlabelled data             Teacher
+
+
+
+
+                                                                                           Page 21 of 24
+The last row is worth a footnote: the only documented Mean Teacher run on RSNA is a
+2018 competition write-up, and it used extra NIH images as the unlabelled set.
+
+Semi-supervised methods to benchmark against (other CXR datasets; full list in the
+sheet's second tab): SRC-MT (Liu 2020, IEEE TMI; ChestX-ray14 at 20% labels: 79.23 vs
+Mean Teacher 78.83 vs supervised 77.52), NoTeacher (Unnikrishnan 2021, MedIA), CSDA
+(Huang 2023, CBM), CLCP-MT (Yang 2025, Entropy; class-adaptive thresholds, closest to
+FAPL), Calderon-Ramirez 2022 (ASC; unlabelled distribution mismatch), Alshanketi 2025
+(JIIM; Mean Teacher for pneumonia), FCAT (Shiyan 2026, CMIG), CE-Cascade
+(Muthukumaraswamy 2026, Sci Rep; Kermany + CT, not RSNA), LabCora and CARD
+(MBEC 2026).
+
+What today's update search found (Europe PMC rounds were 17–18 Nov; this pass used
+web search only):
+
+    No new 2024–2026 journal paper with SSL on RSNA.
+    Trînc 2026 is now formally published; update its DOI in the sheet.
+    A 2026 conference paper, Pandya et al. (ISBM 2025, Springer), trains an ensemble on
+    RSNA only; it is outside your journal-only criteria.
+    Context papers worth one citation each: the 2026 Frontiers systematic review
+    (dataset popularity) and Fytas et al. 2026 (arXiv 2607.26333, preprint). Fytas shows
+    that the choice of reference labels changes AUROC and model rankings for lung
+    opacity (0.77 with image labels vs 0.73–0.74 with report labels), which supports
+    reporting on the triple-read subset.
+
+
+Action list
+In priority order. The first three are needed before Part 5 runs.
+
+    Choose one data track for the thesis (Kaggle files with v3 results, or the adjudicated
+    release) and state it in the methods. The adjudicated release is needed for triple-read
+    reporting and the explicit Not Normal pool.
+    Replace the labelled-subset sampler with scheme D (max 3 images per patient,
+    image-level class quotas, one patient order per seed, nesting check).
+    Add n_reads , triple-read flag, Team-1 reader id and follow-up number to the image
+    table.
+    Add the patient-history baseline (follow-up # + images per patient) to Part 2 next to
+    the age+sex+view baseline.
+
+
+
+
+                                                                                       Page 22 of 24
+    Report test AUROC on (a) all test images, (b) the triple-read subset, (c) follow-up-0 or
+    single-image patients.
+    Split XAI box metrics by single vs triple read; compare AP vs PA within positives; cite
+    the reader–reader box IoU (median 0.41) as the ceiling.
+    For SSL, run two unlabelled settings: U1 (hidden Normal/Opacity) and U2 (U1 + Not
+    Normal). Log pseudo-label precision on U1.
+    Resume the CLAHE-off ablation from last.pt (RAM crash).
+    Update the literature sheet: Trînc 2026 DOI → 10.3390/app16167964; optionally add the
+    Frontiers 2026 review and Fytas 2026 as context rows.
+    In the methods, describe the label rules from the file (any High/Med vote counts in
+    triple reads; low-probability → Not Normal), not only the paper's "majority vote".
+
+
+Methods and sources
+All numbers come from the raw release files, processed in Python (pandas, scikit-learn,
+statsmodels) on 22 Nov 2026. A reader's call counts as "opacity" if it drew any opacity
+box; its grade is the highest probability it used. "Binary task" means images with final
+label Normal or Lung Opacity; "adults" means age ≥ 18 or missing in the NIH v2020 CSV.
+Shortcut models are gradient-boosted trees in patient-grouped 5-fold CV, with 300
+patient-bootstrap resamples for CIs. Odds ratios come from a logistic GLM with errors
+clustered by patient. Subset simulations use a random 80% patient split and 200 seeds.
+Hidden-opacity estimates apply the triple-read conversion rate per first-read class to the
+single-read Not Normal images. They assume the triple-read pool behaves like the rest for
+a given first read, but that pool was not drawn at random (more low-probability first
+reads), so treat ≈30% as approximate. Image-based checks (duplicates, lung masks, pixel
+statistics) were not redone: no images here. Scripts: build.py , readers.py ,
+analysis.py , subset_d.py (available on request).
+
+Sources
+
+    Shih G, et al. Augmenting the NIH chest radiograph dataset with expert annotations
+    of possible pneumonia. Radiology: AI 2019;1(1):e180041. PMC8017407
+    RSNA Atlas dataset card (2025). atlas.rsna.org
+    Bernhardt M, et al. Active label cleaning for improved dataset quality under resource
+    constraints. Nat Commun 2022;13:1161. PMC8897392
+    AI for pneumonia diagnosis: a systematic review. Front Digit Health 2026.
+    frontiersin.org
+
+
+
+                                                                                      Page 23 of 24
+Fytas P, et al. Rethinking clinical relevance in chest X-ray machine learning (preprint,
+2026). arXiv 2607.26333
+Model-agnostic information transfer and fusion for classification with label noise
+(preprint, 2026). arXiv 2604.25845
+Trînc E-C, et al. Pneumonia severity grading using RSNA 2018 bounding-box extent.
+Appl Sci 2026;16(16):7964. mdpi.com
+Ji Z, et al. A benchmark for weakly semi-supervised abnormality localization in chest
+X-rays. MICCAI 2022. arXiv 2209.01988
+Kaggle RSNA Pneumonia Detection Challenge, 18th-place solution slides (2018).
+slideshare
+Your literature sheet (28 RSNA papers + 30 SSL papers). RSNA Pneumonia dataset:
+Q1/Q2 literature review
+Project notes: RSNA track summary and Kaggle notebook references (Lungs Disease
+thesis project, 17–22 Nov 2026).
+
+
+
+
+                                                                                    Page 24 of 24
+

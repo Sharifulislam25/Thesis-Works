@@ -1,0 +1,118 @@
+Easy version with Bangla · সহজ সংস্করণ, বাংলা
+অনুবাদসহ
+A 5-minute revision page. ৫ মিনিটের রিভিশন পাতা।
+
+
+
+
+                                                   Page 1 of 4
+10 points to remember · ১০টি মূল কথা
+
+ #     English                                     বাংলা
+
+ 1     SSL = few labeled + many unlabeled          SSL = অল্প লেবেলযুক্ত + অনেক লেবেলবিহীন
+       images.                                     ছবি।
+
+ 2     Total loss = labeled loss + λ(t) ×          মোট loss = labeled loss + λ(t) × unlabeled
+       unlabeled loss; λ starts small and grows.   loss; λ শুরুতে ছোট, পরে বাড়ে।
+
+ 3     Pseudo-label: the model’s confident         Pseudo-label: মডেলের আত্মবিশ্বাসী অনুমানই
+       guess becomes a label.                      লেবেল হয়।
+
+ 4     Consistency: two augmented copies of        Consistency: একই ছবির দুটি augmented
+       one image should get the same               কপিতে একই অনুমান হওয়া উচিত।
+       prediction.
+
+ 5     Mean Teacher: teacher = slow average        Mean Teacher: teacher = student-এর ধীর
+       (EMA) of the student; the student copies    গড় (EMA); student, teacher-কে অনুসরণ
+       the teacher.                                করে।
+
+ 6     FixMatch: the weak view makes the label     FixMatch: weak view লেবেল তৈরি করে
+       (if confidence ≥ τ); the strong view        (confidence ≥ τ হলে); strong view তা
+       learns it.                                  শেখে।
+
+ 7     FlexMatch / FreeMatch: a separate           FlexMatch / FreeMatch: প্রতিটি শ্রেণির
+       threshold per class helps rare diseases.    আলাদা threshold বিরল রোগে সাহায্য করে।
+
+ 8     Biggest risk: confirmation bias, where      সবচেয়ে বড় ঝুঁকি: confirmation bias, অর্থাৎ
+       the model learns its own mistakes.          মডেল নিজের ভু ল থেকেই শেখে।
+
+ 9     Your gap: unlabeled data from another       আপনার gap: অন্য হাসপাতালের লেবেলবিহীন
+       hospital (domain shift) makes the           ডেটা (domain shift) teacher-কে আত্মবিশ্বাসী
+       teacher confidently wrong.                  ভু লে ফেলে।
+
+ 10    FAPL: keep a pseudo-label only if           FAPL: confidence, RAD-DINO kNN vote
+       confidence, the RAD-DINO kNN vote and       ও lung-mask Grad-CAM তিনটিই একমত হলে
+       lung-mask Grad-CAM all agree.               তবেই pseudo-label রাখা হয়।
+
+
+Base paper numbers (SRC-MT, 20% labels, mean AUROC): 77.52 supervised → 78.83 Mean
+Teacher → 79.23 SRC-MT; 100% labels = 81.75. বেস পেপারের সংখ্যা: ৭৭.৫২ → ৭৮.৮৩ → ৭৯.২৩;
+১০০% লেবেলে ৮১.৭৫।
+
+
+
+
+                                                                                              Page 2 of 4
+5 formulas · ৫টি সূত্র
+
+ Formula                      English                              বাংলা
+
+ L = L_sup + λ(t) ·           Total SSL loss                       মোট SSL loss
+ L_unsup
+
+ θ′ ← 0.99 θ′ + 0.01 θ        EMA update of the teacher            EMA দিয়ে teacher আপডেট
+
+ mask = 1(max q ≥ τ)          Keep only confident pseudo-          শুধু আত্মবিশ্বাসী pseudo-label
+                              labels                               রাখা
+
+ BCE = −Σ [y log p + (1 −     Loss for multi-label X-rays          Multi-label এক্স-রে-এর loss
+ y) log(1 − p)]
+
+ Gap closed = (SSL −          Share of the gap to 100%             ১০০% লেবেলের সাথে দূরত্বের কতটা
+ Sup) / (Full − Sup)          labels that SSL closes (SRC-MT       SSL পূরণ করে (SRC-MT ≈ ৪০%)
+                              ≈ 40%)
+
+
+
+
+6 likely questions · ৬টি সম্ভাব্য প্রশ্ন
+
+ Question                   Answer                                 উত্তর
+
+ Why SSL?                   Labels are costly; SSL uses            লেবেল ব্যয়বহুল; SSL লক্ষ্য
+                            cheap unlabeled X-rays from the        হাসপাতালের সস্তা লেবেলবিহীন এক্স-
+                            target hospital.                       রে ব্যবহার করে।
+
+ Why SRC-MT as              Chest X-ray specific, public           Chest X-ray-এর জন্য তৈরি, code
+ base?                      code, reproducible results.            উন্মুক্ত, ফলাফল পুনরায় পাওয়া যায়।
+
+ Why a kNN vote?            RAD-DINO is frozen and                 RAD-DINO frozen ও teacher
+                            independent of the teacher, so         থেকে স্বাধীন, তাই দুটির মিল বেশি
+                            agreement is more reliable.            নির্ভ রযোগ্য।
+
+ Is Grad-CAM                It is coarse, so I use it only as a    এটি মোটাদাগের, তাই শুধু filter
+ reliable?                  filter and test it with an ablation.   হিসেবে ব্যবহার করি ও ablation দিয়ে
+                                                                   যাচাই করি।
+
+ How do you prove the       Pseudo-label precision on VinDr-       প্রতিটি gate সহ ও ছাড়া VinDr-
+ gates help?                CXR (hidden labels), with and          CXR-এ pseudo-label precision
+                            without each gate.                     (লুকানো লেবেল দিয়ে)।
+
+
+
+
+                                                                                                      Page 3 of 4
+ Question               Answer                            উত্তর
+
+ How do you avoid       Patient-level splits, 3+ seeds,   রোগী-ভিত্তিক ভাগ, ৩+ seed,
+ leakage?               DeLong or bootstrap tests.        DeLong বা bootstrap test।
+
+
+Worked example paper · উদাহরণ পেপার: ​Paper example (বাংলাসহ)
+
+
+
+
+                                                                                       Page 4 of 4
+

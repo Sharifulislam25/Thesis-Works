@@ -1,0 +1,346 @@
+{
+  "version": 1,
+  "repo": "Sharifulislam25/Thesis-Works",
+  "last_sync": "2026-12-02",
+  "artifacts": {
+    "7d1cc97b-deda-418a-9846-cd052febcd60": {
+      "title": "Phase 1 Methodology — Supervised Baselines at 256 px (RSNA, Colab T4)",
+      "kind": "Docs",
+      "version": "1796191502-873e",
+      "url": "https://claude.ai/artifact/GT4qyBgToFmd1BmbBdo4bH",
+      "path": "artifacts/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola/",
+      "files": [
+        "artifacts/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola/media/media/image1.png",
+        "artifacts/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola.docx",
+        "artifacts/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola/phase-1-methodology-supervised-baselines-at-256-px-rsna-cola.md"
+      ],
+      "note": "exported as .docx + Markdown (pandoc) with embedded figure"
+    },
+    "4c0c933c-37ef-4023-bd1e-cdd7df6869a1": {
+      "title": "Lungs Disease Thesis — Resource Index (all links, artifacts, files, notebooks)",
+      "kind": "Docs",
+      "version": "1796143204-b915",
+      "url": "https://claude.ai/artifact/APftP1LizWh4PGAzFqKDjW",
+      "path": "artifacts/lungs-disease-thesis-resource-index-all-links-artifacts-file/",
+      "files": [
+        "artifacts/lungs-disease-thesis-resource-index-all-links-artifacts-file/lungs-disease-thesis-resource-index-all-links-artifacts-file.pdf",
+        "artifacts/lungs-disease-thesis-resource-index-all-links-artifacts-file/lungs-disease-thesis-resource-index-all-links-artifacts-file.txt"
+      ]
+    },
+    "ee15d9b6-7fa5-441f-adb6-dc8fb317e24f": {
+      "title": "Lungs Disease Thesis — Research Journey, Notebooks and Links",
+      "kind": "Docs",
+      "version": "1796056852-05a1",
+      "url": "https://claude.ai/artifact/WQBuh8ryZxAzd7kJwq6Rjc",
+      "path": "artifacts/lungs-disease-thesis-research-journey-notebooks-and-links/",
+      "files": [
+        "artifacts/lungs-disease-thesis-research-journey-notebooks-and-links/lungs-disease-thesis-research-journey-notebooks-and-links.pdf",
+        "artifacts/lungs-disease-thesis-research-journey-notebooks-and-links/lungs-disease-thesis-research-journey-notebooks-and-links.txt"
+      ]
+    },
+    "ca38f68f-05c3-4b09-997a-4f1d50c5edd1": {
+      "title": "RSNA Pneumonia Dataset — In-Depth Analysis, SSL Use and Literature (Nov 2026)",
+      "kind": "Docs",
+      "version": "1795785013-4c0b",
+      "url": "https://claude.ai/artifact/RyLSt6Gc5Y11fosF4FFggG",
+      "path": "artifacts/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat/",
+      "files": [
+        "artifacts/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat--adult-quick-reference.pdf",
+        "artifacts/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat--adult-quick-reference.txt",
+        "artifacts/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat--tab-1.pdf",
+        "artifacts/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat/rsna-pneumonia-dataset-in-depth-analysis-ssl-use-and-literat--tab-1.txt"
+      ]
+    },
+    "f0eadded-0a15-40ad-b016-eed1dd9e1e83": {
+      "title": "Literature Review: Detecting, Defending and Restoring Adversarially Altered Images in Lung Cancer Diagnosis",
+      "kind": "Docs",
+      "version": "1795586224-164a",
+      "url": "https://claude.ai/artifact/WkUN7QokiQK4XxbwVqvHut",
+      "path": "artifacts/literature-review-detecting-defending-and-restoring-adversar/",
+      "files": [
+        "artifacts/literature-review-detecting-defending-and-restoring-adversar/literature-review-detecting-defending-and-restoring-adversar.pdf",
+        "artifacts/literature-review-detecting-defending-and-restoring-adversar/literature-review-detecting-defending-and-restoring-adversar.txt"
+      ]
+    },
+    "64502ef0-d067-4c04-a1ab-e870574595c0": {
+      "title": "Lungs Disease Thesis — Project Overview",
+      "kind": "Docs",
+      "version": "1795277564-8a80",
+      "url": "https://claude.ai/artifact/DPTDZMuoofp4zKAg63aawy",
+      "path": "artifacts/lungs-disease-thesis-project-overview/",
+      "files": [
+        "artifacts/lungs-disease-thesis-project-overview/lungs-disease-thesis-project-overview.pdf",
+        "artifacts/lungs-disease-thesis-project-overview/lungs-disease-thesis-project-overview.txt"
+      ]
+    },
+    "a78818c7-f2da-4264-bd6c-2f7052afc1f9": {
+      "title": "Literature Review — Semi-Supervised Pneumonia Detection on RSNA and Similar CXR Datasets (2024–2026)",
+      "kind": "Docs",
+      "version": "1795350182-2505",
+      "url": "https://claude.ai/artifact/MgspLZaWkAvDBUY7E9SvcG",
+      "path": "artifacts/literature-review-semi-supervised-pneumonia-detection-on-rsn/",
+      "files": [
+        "artifacts/literature-review-semi-supervised-pneumonia-detection-on-rsn/literature-review-semi-supervised-pneumonia-detection-on-rsn.pdf",
+        "artifacts/literature-review-semi-supervised-pneumonia-detection-on-rsn/literature-review-semi-supervised-pneumonia-detection-on-rsn.txt"
+      ]
+    },
+    "384c6115-3bb0-435b-a0ca-5ca3b0a0f014": {
+      "title": "Pneumonia datasets: details and combined-use plan",
+      "kind": "Docs",
+      "version": "1794933658-aafa",
+      "url": "https://claude.ai/artifact/7xDQ2Vi8WXCJpy8sNvdJxj",
+      "path": "artifacts/pneumonia-datasets-details-and-combined-use-plan/",
+      "files": [
+        "artifacts/pneumonia-datasets-details-and-combined-use-plan/pneumonia-datasets-details-and-combined-use-plan.pdf",
+        "artifacts/pneumonia-datasets-details-and-combined-use-plan/pneumonia-datasets-details-and-combined-use-plan.txt"
+      ]
+    },
+    "7b2d2c13-f6f9-465c-be98-e11ab4642211": {
+      "title": "Kermany pediatric pneumonia: thesis chapter drafts",
+      "kind": "Docs",
+      "version": "1794928068-2a76",
+      "url": "https://claude.ai/artifact/GDCdXDVfizZXD5uqXfMZZJ",
+      "path": "artifacts/kermany-pediatric-pneumonia-thesis-chapter-drafts/",
+      "files": [
+        "artifacts/kermany-pediatric-pneumonia-thesis-chapter-drafts/kermany-pediatric-pneumonia-thesis-chapter-drafts.pdf",
+        "artifacts/kermany-pediatric-pneumonia-thesis-chapter-drafts/kermany-pediatric-pneumonia-thesis-chapter-drafts.txt"
+      ]
+    },
+    "4d260a4d-8a6b-4035-a486-754c437bf206": {
+      "title": "Kermany pediatric pneumonia: research report",
+      "kind": "Docs",
+      "version": "1794928064-2710",
+      "url": "https://claude.ai/artifact/AXYcGmb47w4Fd7MhjNT17B",
+      "path": "artifacts/kermany-pediatric-pneumonia-research-report/",
+      "files": [
+        "artifacts/kermany-pediatric-pneumonia-research-report/kermany-pediatric-pneumonia-research-report.pdf",
+        "artifacts/kermany-pediatric-pneumonia-research-report/kermany-pediatric-pneumonia-research-report.txt"
+      ]
+    },
+    "fc8ccb20-bbe8-4867-abea-e42701cc7460": {
+      "title": "PneumoSSL Thesis Stages",
+      "kind": "Docs",
+      "version": "1794922761-117e",
+      "url": "https://claude.ai/artifact/YBnXbTMHwHBwBCsEHAu8GF",
+      "path": "artifacts/pneumossl-thesis-stages/",
+      "files": [
+        "artifacts/pneumossl-thesis-stages/pneumossl-thesis-stages.pdf",
+        "artifacts/pneumossl-thesis-stages/pneumossl-thesis-stages.txt"
+      ]
+    },
+    "4dc00a5e-82af-40b4-96a0-0a9e8f0698a2": {
+      "title": "Semi-Supervised Chest X-Ray Research Plan",
+      "kind": "Docs",
+      "version": "1794768782-3e19",
+      "url": "https://claude.ai/artifact/AbrVu8vNytLPiP1KvSywhB",
+      "path": "artifacts/semi-supervised-chest-x-ray-research-plan/",
+      "files": [
+        "artifacts/semi-supervised-chest-x-ray-research-plan/semi-supervised-chest-x-ray-research-plan.pdf",
+        "artifacts/semi-supervised-chest-x-ray-research-plan/semi-supervised-chest-x-ray-research-plan.txt"
+      ]
+    },
+    "fc6f93fc-bcb8-4806-904e-6e499ace5b73": {
+      "title": "Semi-supervised learning: thesis defense guide",
+      "kind": "Docs",
+      "version": "1794760942-141d",
+      "url": "https://claude.ai/artifact/YAy81SsF5mhC5bBe6Y7Kp6",
+      "path": "artifacts/semi-supervised-learning-thesis-defense-guide/",
+      "files": [
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--easy-version.pdf",
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--easy-version.txt",
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--paper-example.pdf",
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--paper-example.txt",
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--tab-1.pdf",
+        "artifacts/semi-supervised-learning-thesis-defense-guide/semi-supervised-learning-thesis-defense-guide--tab-1.txt"
+      ]
+    },
+    "4740eecc-d734-4d55-87b7-9b1e94aab236": {
+      "title": "Pneumonia Chest X-ray: Datasets, Base Papers & Semi-Supervised ML + DL Results",
+      "kind": "Docs",
+      "version": "1794741378-ae96",
+      "url": "https://claude.ai/artifact/9oKqgJpvjuvf7es39r481s",
+      "path": "artifacts/pneumonia-chest-x-ray-datasets-base-papers-semi-supervised-m/",
+      "files": [
+        "artifacts/pneumonia-chest-x-ray-datasets-base-papers-semi-supervised-m/pneumonia-chest-x-ray-datasets-base-papers-semi-supervised-m.pdf",
+        "artifacts/pneumonia-chest-x-ray-datasets-base-papers-semi-supervised-m/pneumonia-chest-x-ray-datasets-base-papers-semi-supervised-m.txt"
+      ],
+      "note": "18 embedded images could not be read and were kept as text in the PDF"
+    },
+    "eb69f469-024f-44eb-8a7c-2c039ea848a4": {
+      "title": "Semi-Supervised Chest X-ray Thesis: Master Plan",
+      "kind": "Docs",
+      "version": "1794673284-326d",
+      "url": "https://claude.ai/artifact/W54BKmXL9LpE7PX75gbZe3",
+      "path": "artifacts/semi-supervised-chest-x-ray-thesis-master-plan/",
+      "files": [
+        "artifacts/semi-supervised-chest-x-ray-thesis-master-plan/semi-supervised-chest-x-ray-thesis-master-plan.pdf",
+        "artifacts/semi-supervised-chest-x-ray-thesis-master-plan/semi-supervised-chest-x-ray-thesis-master-plan.txt"
+      ]
+    },
+    "a6884a83-ca68-49a5-ade2-e0158baa4e5c": {
+      "title": "First Step: Run Notebook 00",
+      "kind": "Docs",
+      "version": "1794563012-526a",
+      "url": "https://claude.ai/artifact/MZijMrSM7qx9MjB332tAnX",
+      "path": "artifacts/first-step-run-notebook-00/",
+      "files": [
+        "artifacts/first-step-run-notebook-00/first-step-run-notebook-00.pdf",
+        "artifacts/first-step-run-notebook-00/first-step-run-notebook-00.txt"
+      ]
+    },
+    "7650ad05-2fa7-4f06-9331-9a2f40793045": {
+      "title": "Methodology and Experimental Design",
+      "kind": "Docs",
+      "version": "1794559270-e73c",
+      "url": "https://claude.ai/artifact/FcPEcoZ9VHLk3GdPHRw4VJ",
+      "path": "artifacts/methodology-and-experimental-design/",
+      "files": [
+        "artifacts/methodology-and-experimental-design/methodology-and-experimental-design.pdf",
+        "artifacts/methodology-and-experimental-design/methodology-and-experimental-design.txt"
+      ]
+    },
+    "5090eb94-f4fd-4805-b56e-e34c7e060cc8": {
+      "title": "Pneumonia SSL: Methodology and Notebook v1",
+      "kind": "Docs",
+      "version": "1794478249-0d5c",
+      "url": "https://claude.ai/artifact/Ax2Ezb83vYV9WoHJJJZkDM",
+      "path": "artifacts/pneumonia-ssl-methodology-and-notebook-v1/",
+      "files": [
+        "artifacts/pneumonia-ssl-methodology-and-notebook-v1/pneumonia-ssl-methodology-and-notebook-v1.pdf",
+        "artifacts/pneumonia-ssl-methodology-and-notebook-v1/pneumonia-ssl-methodology-and-notebook-v1.txt"
+      ]
+    },
+    "389e26d2-4f30-41b4-84cb-92dc99e9cdb3": {
+      "title": "ChestX Toy Project — Dataset & Methodology",
+      "kind": "Docs",
+      "version": "1794247172-dfbb",
+      "url": "https://claude.ai/artifact/7zW5yprTwSJ8GRZcgT5Jkr",
+      "path": "artifacts/chestx-toy-project-dataset-methodology/",
+      "files": [
+        "artifacts/chestx-toy-project-dataset-methodology/chestx-toy-project-dataset-methodology.pdf",
+        "artifacts/chestx-toy-project-dataset-methodology/chestx-toy-project-dataset-methodology.txt"
+      ]
+    },
+    "752afe2e-30b9-4a42-a09f-4b10d8de2775": {
+      "title": "Cross-Hospital Chest X-ray Classification: End-to-End Research Pipeline",
+      "kind": "Docs",
+      "version": "1791789060-36c9",
+      "url": "https://claude.ai/artifact/FUAgrGXsyyG6btgjVd3yxG",
+      "path": "artifacts/cross-hospital-chest-x-ray-classification-end-to-end-researc/",
+      "files": [
+        "artifacts/cross-hospital-chest-x-ray-classification-end-to-end-researc/cross-hospital-chest-x-ray-classification-end-to-end-researc.pdf",
+        "artifacts/cross-hospital-chest-x-ray-classification-end-to-end-researc/cross-hospital-chest-x-ray-classification-end-to-end-researc.txt"
+      ]
+    },
+    "069e9a07-e81f-41a2-807d-06c6124b5ef6": {
+      "title": "TB Detection from Chest X-Rays: Background, Related Work, Gap Analysis and Research Questions",
+      "kind": "Docs",
+      "version": "1791544070-3683",
+      "url": "https://claude.ai/artifact/1pQmFs5bG4Xzwg9Nyudn7f",
+      "path": "artifacts/tb-detection-from-chest-x-rays-background-related-work-gap-a/",
+      "files": [
+        "artifacts/tb-detection-from-chest-x-rays-background-related-work-gap-a/tb-detection-from-chest-x-rays-background-related-work-gap-a.pdf",
+        "artifacts/tb-detection-from-chest-x-rays-background-related-work-gap-a/tb-detection-from-chest-x-rays-background-related-work-gap-a.txt"
+      ]
+    },
+    "e4ad6a0c-0196-40ae-a914-4dabd597b2c3": {
+      "title": "FYDP Phase-I Evaluation Brief",
+      "kind": "Page",
+      "version": "1795354829-9440",
+      "url": "https://claude.ai/artifact/VEoqQ6RZLDgeR7H7d7hcdG",
+      "path": "artifacts/fydp-phase-i-evaluation-brief/",
+      "files": [
+        "artifacts/fydp-phase-i-evaluation-brief/index.html"
+      ]
+    },
+    "56860e83-f942-4879-9ba6-5402cfacc139": {
+      "title": "PneumoSSL Quick Start",
+      "kind": "Page",
+      "version": "1794671920-988b",
+      "url": "https://claude.ai/artifact/Bgh29a76yhYY8x2pxVBq3N",
+      "path": "artifacts/pneumossl-quick-start/",
+      "files": [
+        "artifacts/pneumossl-quick-start/index.html"
+      ]
+    },
+    "95733bb1-4e4b-46b8-bdea-8dc888e975cc": {
+      "title": "ChestX SSL Sprint",
+      "kind": "Page",
+      "version": "1794254630-74cc",
+      "url": "https://claude.ai/artifact/KTNk4gBoFJqAaRWC8b9ckb",
+      "path": "artifacts/chestx-ssl-sprint/",
+      "files": [
+        "artifacts/chestx-ssl-sprint/index.html"
+      ]
+    },
+    "fe9e0761-63fa-49d7-85b1-5824afb7befa": {
+      "title": "Pediatric pneumonia with few labels (Kermany track)",
+      "kind": "Slides",
+      "version": "1794842578-7350",
+      "url": "https://claude.ai/artifact/YSbJDFXnJQjewLZnXaKm9T",
+      "path": "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/",
+      "files": [
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/deck.css",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/deck.json",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/app.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/cover.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/data.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/deployed.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/fapl.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/finetune.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/gates.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/headline.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/labeleff.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/limits.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/official.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/pipeline.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/qa.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/question.html",
+        "artifacts/pediatric-pneumonia-with-few-labels-kermany-track/project/slides/statement.html"
+      ]
+    },
+    "885baa9d-dd5e-4656-9421-7052e4d7670c": {
+      "title": "Literature Review Matrix — Semi-Supervised Pneumonia CXR",
+      "kind": "Sheets",
+      "version": "1795353960-97c6",
+      "url": "https://claude.ai/artifact/HqcHhZ43moYJdxTKnFAHgF",
+      "path": "artifacts/literature-review-matrix-semi-supervised-pneumonia-cxr/",
+      "files": [
+        "artifacts/literature-review-matrix-semi-supervised-pneumonia-cxr/literature-matrix.csv"
+      ],
+      "note": "partial: only the \"Literature matrix\" tab exported as CSV; Summary and Column guide tabs not exported"
+    }
+  },
+  "project_docs": {
+    "claude/kaggle-notebook-references.md": {
+      "path": "docs/project/kaggle-notebook-references.md",
+      "sha256": "32bebf2e5fd2d890093465bef493ae5a9f384701c2bacd344654b3e1e23b6b01"
+    },
+    "claude/kermany-track-summary.md": {
+      "path": "docs/project/kermany-track-summary.md",
+      "sha256": "7e29741498a14363cc7cf34b8a5c24a1a8531dc2377277c5348e8fd0a1aabe61"
+    },
+    "claude/lidc-idri-track-summary.md": {
+      "path": "docs/project/lidc-idri-track-summary.md",
+      "sha256": "2ea2da1706a20ddc7bc0ea38660b2adf79917632cc8a2fe1b2c6b4814660c7ba"
+    },
+    "claude/research-plan-summary.md": {
+      "path": "docs/project/research-plan-summary.md",
+      "sha256": "3b9c26d259e7e0b6c5d820f4d547f8d9f377bb553b1bad042ac470b4dfffb1e1"
+    },
+    "claude/rsna-track-summary.md": {
+      "path": "docs/project/rsna-track-summary.md",
+      "sha256": "fb24f9ba0aac693ae29656a0b4b906426c11fda383f92fe2750d1dcee23b3283"
+    }
+  },
+  "skipped": {
+    "8865e0c9-4205-44c7-b79a-98873fed7f44": {
+      "title": "RSNA Pneumonia dataset: Q1/Q2 literature review",
+      "reason": "Sheet cells come back inline through the connector and could not be saved to a file in this run; not marked synced so a later run retries"
+    },
+    "baa63cd6-b4d0-4705-91ea-c121c5b4c8a3": {
+      "title": "CAO Chapter 3 — Design Methodology",
+      "reason": "matched keyword 'methodology' but is a computer-architecture course note, not thesis work"
+    }
+  }
+}

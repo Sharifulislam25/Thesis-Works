@@ -1,0 +1,147 @@
+First Step: Run Notebook 00
+ Nov 13, 2026 · ​Octolock
+
+Your first task is to get notebook 00 running on Colab, then start E0 in notebook 02. Setup
+takes about an afternoon, then E0 trains on its own for 2–3 hours. Every later experiment
+depends on the frozen data that notebook 00 creates.
+
+
+Before you start (about 20 minutes)
+    At least 8 GB free on Google Drive. The image cache alone is about 1.6 GB, and the
+    CLAHE and lung-crop caches (built later) add about 3 GB more.
+    pneumossl_notebooks.zip unzipped and uploaded to
+    MyDrive/pneumossl_notebooks/
+    Signed in to kaggle.com; RSNA rules accepted at kaggle.com/c/rsna-pneumonia-
+    detection-challenge/rules
+    Kaggle API token created (Kaggle › Settings › API › Create New Token); you now have a
+    username and a key
+    In any Colab notebook: key icon on the left › add the Secrets KAGGLE_USERNAME and
+    KAGGLE_KEY , with notebook access switched on
+    Optional today: Epic Chittagong downloaded from Mendeley Data (DOI
+    10.17632/wndbd5r26y) and unzipped to
+     MyDrive/datasets/Chest_Xray_EpicChittagong_Dataset/ (that folder holds
+    train/ and test/ )
+
+
+
+Run notebook 00
+ 1. In Drive, right-click 00_setup_and_data.ipynb › Open with › Google Colaboratory.
+ 2. Runtime › Change runtime type › T4 GPU › Save.
+ 3. Scroll to section 4. Use these values today, and leave every other setting as it is:
+
+
+
+
+                                                                                           Page 1 of 4
+ DOWNLOAD_KERMANY = True
+ DOWNLOAD_RSNA = True
+ EPIC_DIR =
+ '/content/drive/MyDrive/datasets/Chest_Xray_EpicChittagong_Dataset'   # or
+ None if not downloaded yet
+ LOCAL_DIR = None              # your hospital comes later, when
+ local_labels.csv is final
+ VINDR_DIR = None
+ BUILD_PREPROC_VARIANTS = False   # saves ~20 min and ~3 GB today; needed only
+ for E7 and the shortcut test
+
+
+ 4. Runtime › Run all. When asked, allow access to Google Drive with the same Google
+    account.
+ 5. Keep the browser tab open. The first run takes about 30–60 minutes: the RSNA
+    download is several GB, and decoding ~24,000 images into the cache takes 15–30
+    minutes.
+ 6. If RSNA fails to download, set DOWNLOAD_RSNA = False and run again. Kermany is
+    enough for E0, and RSNA can be added later; it is appended to the frozen split without
+    changing anything already frozen.
+ 7. If Colab disconnects, open the notebook and Run all again. The image cache on Drive
+    is reused; only the download repeats.
+
+
+Check the output
+Read these lines from top to bottom. If all of them match, notebook 00 is done.
+
+
+ Where           You should see                             If not
+
+ Settings cell   env: colab , a work dir on                 No GPU: change the runtime
+                 /content/drive/MyDrive/pneumossl ,         type. Work dir under
+                 device: cuda (Tesla T4)                     /content/pneumossl : Drive is
+                                                            not mounted, so mount it from
+                                                            the Files panel
+
+ Section 5,      kermany: 5856 images ; rsna: 14863         Fewer images: a download was
+ manifest        images (8,851 normal + 6,012 lung          cut off, so run again
+                 opacity); epic: 3355 images if added
+
+
+
+
+                                                                                       Page 2 of 4
+ Where           You should see                               If not
+
+ Section 6,      cache raw_256: added … images and an         Lines saying images "could not
+ cache           image-size table per source                  be read": send me the
+                                                              message
+
+ Section 7,      A count of pHash candidates and              Look at the pairs: they should
+ duplicates      confirmed pairs, plus a figure of pairs      be the same X-ray. More than
+                                                              about 1% of images flagged:
+                                                              send me the figure
+
+ Section 8,      Every line of the leakage report says OK,    Any LEAK line: stop and send
+ split           then Table T1                                me the table
+
+
+When everything matches, download manifests/manifest.csv and the splits/ folder
+from Drive and commit them to your GitHub repository.
+
+
+Then start E0 (notebook 02)
+E0 repeats your v1 run properly: 3 seeds instead of 1, and 50 epochs with patience 15 for
+both methods. It needs only Kermany from notebook 00.
+
+ 1. Open 02_E0_replication.ipynb , set the T4 GPU, and leave the settings as they are:
+    SEEDS = (0, 1, 2) , E0_SPLIT = 'official' , E0_LABELS = 0.20 , DenseNet-121.
+ 2. Runtime › Run all. Six training runs in total; expect 2–3 hours. Keep the tab open.
+ 3. While it trains, each epoch prints one line. For FixMatch, watch two numbers: mask
+    (the share of unlabeled images used) and pseudo-acc (how often those pseudo-
+    labels are right). Mask rising while pseudo-acc falls means the model is learning from
+    its own mistakes.
+ 4. If Colab disconnects, Run all again; finished seeds print [done] and are skipped.
+ 5. At the end, section 5 prints Table T2 and two checks. Check 1 (supervised within 2
+    points of 87.66%) should pass, as it did in v1. Check 2 (FixMatch above our supervised
+    run) may not, and if so, that is still a finding: the curves in section 6 explain why.
+
+
+Also this week, away from the computer
+These take weeks to come back, so send them while notebook 00 runs.
+
+
+
+
+                                                                                          Page 3 of 4
+   Hospital contact: of the ~600 images, how many show pneumonia, and what other
+   diseases are in them? Are the patients adults, children or mixed? Which file format
+   (DICOM, JPEG, photos of film)? Are age, sex and view (PA/AP) available?
+   Radiologist: can they label 150 test images, 100 more images later (E4) and rate 100
+   heatmaps? Ask for an estimate of their hours.
+   Ethics: ask your supervisor which approval the hospital and DIU need before the
+   images can be used and published.
+   PhysioNet: start the credentialing for VinDr-CXR (optional second external test).
+   GitHub: create the repository for the thesis code.
+
+
+Send me back
+Paste or attach these in the chat when E0 finishes, and we decide the next step together:
+
+ 1. The leakage report and Table T1 from notebook 00 (section 8)
+ 2. Table T2 and the two check lines from notebook 02 (section 5)
+ 3. The curves figure and the per-class pseudo-label figure from notebook 02 (section 6)
+ 4. Any error, copied in full, including the red traceback
+ 5. The hospital's answers, once you have them
+
+
+
+
+                                                                                       Page 4 of 4
+

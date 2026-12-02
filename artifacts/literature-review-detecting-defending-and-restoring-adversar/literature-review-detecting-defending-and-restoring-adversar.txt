@@ -1,0 +1,308 @@
+Literature Review: Detecting, Defending and
+Restoring Adversarially Altered Images in
+Lung Cancer Diagnosis
+ Nov 25, 2026 · ​Octolock
+
+
+
+2. Literature Review
+This section reviews current research on securing deep learning-based lung cancer
+diagnosis against adversarial and forged images, providing an overview of progress
+across diagnostic modelling, attack methods, tamper detection, image restoration, and
+robustness evaluation.
+
+
+2.1 Deep Learning for Lung Cancer Image Classification
+Wang et al. [1] released ChestX-ray8, a hospital-scale collection of more than 100,000
+frontal radiographs with report-mined labels, enabling large-scale thoracic classification.
+Rajpurkar et al. [2] showed that CheXNet, a 121-layer DenseNet, matched practising
+radiologists on pneumonia detection. For lung cancer, Ausawalaithong et al. [3] applied
+DenseNet-121 with two-stage transfer learning to chest X-rays, reporting a mean accuracy
+of 74.4%. Ardila et al. [4] demonstrated that a 3D CNN on low-dose CT performed on par
+with or better than radiologists in screening. ResNet [5], DenseNet [6] and EfficientNet
+[7] remain the dominant backbones. Handcrafted descriptors—GLCM texture [8], Local
+Binary Patterns [9] and shape features—still provide interpretable baselines, and Aerts et
+al. [10] showed that such radiomic features carry prognostic value in lung CT. The IQ-
+OTH/NCCD dataset [11] supplies 1,190 CT slices from 110 patients across normal, benign
+and malignant classes; however, many studies split it at slice level, letting one patient
+appear in both training and test sets and inflating reported accuracy.
+
+
+2.2 Adversarial Attacks and Forgery on Medical Images
+Szegedy et al. [12] first showed that imperceptible perturbations can flip a network's
+prediction. Goodfellow et al. [13] introduced the single-step Fast Gradient Sign Method
+(FGSM), and Madry et al. [14] formalised Projected Gradient Descent (PGD), now the
+standard robustness baseline. Carlini and Wagner [15] showed that optimisation-based
+attacks defeat many published defences. Finlayson et al. [16] argued that billing and
+insurance incentives make medical AI an attractive target. Ma et al. [17] found medical
+
+
+
+
+                                                                                            Page 1 of 7
+models more vulnerable than natural-image models, attributing this to sharp loss
+landscapes from fine-tuning on small datasets. Taghanaki et al. [18] evaluated ten attacks
+on chest X-ray classifiers and found gradient-based attacks highly effective. Hirano et al.
+[19] showed that a single universal perturbation achieved over 80% attack success on
+medical classifiers, and Bortsova et al. [20] found that ImageNet pre-training increases
+black-box transferability. Beyond invisible noise, Mirsky et al. [21] introduced CT-GAN,
+which injects or removes lung nodules in CT scans and misled radiologists in most
+tampered cases.
+
+
+2.3 Tamper and Adversarial Detection
+Krawetz [22] popularised Error Level Analysis (ELA) for exposing regions with different
+compression histories, and Fridrich and Kodovský [23] formalised high-pass noise-
+residual models for detecting hidden alterations. Bayar and Stamm [24] proposed a
+constrained convolutional layer that learns manipulation traces directly, and Wu et al. [25]
+extended this idea in ManTra-Net, which localises forgeries across 385 manipulation
+types. In medical imaging, Ma et al. [17] reported that simple feature-space detectors
+achieve over 98% AUC against medical adversarial examples. Li and Zhu [26] proposed an
+unsupervised detector for chest disease images effective under both white-box and
+black-box settings. Solaiyappan and Wen [27] compared eight classifiers on CT-GAN data
+and reported near-perfect detection, while Grabovski et al. [28] raised unsupervised
+injection-detection AUC from 0.79 to 0.90. Despite strong results, these detectors flag
+and reject suspicious images, so the diagnostic result is lost.
+
+
+2.4 Image Restoration and Adversarial Purification
+Liao et al. [29] proposed the High-level representation Guided Denoiser, a U-Net [30]
+trained on classifier features, showing that pixel-level denoising leaves residual noise that
+the network amplifies. Samangouei et al. [31] introduced Defense-GAN, which projects
+inputs onto the range of a generator trained on clean data. Nie et al. [32] proposed
+DiffPure, which purifies inputs with a diffusion model and outperformed prior purification
+methods on CIFAR-10 and ImageNet, though at high computational cost. In medical
+imaging, Xu et al. [33] proposed MedRDF, a retrain-free framework that denoises noisy
+copies of an input and takes a majority vote, while Yao et al. [34] combined high-
+frequency filtering with a feature-level detector in Medical Aegis. Restoration quality is
+usually reported with PSNR and SSIM [35], which measure visual fidelity rather than
+diagnostic correctness.
+
+
+
+
+                                                                                        Page 2 of 7
+2.5 Robustness Evaluation
+Athalye et al. [36] showed that 7 of 9 ICLR 2018 defences relied on obfuscated gradients
+and could be bypassed by adaptive attacks. Croce and Hein [37] introduced AutoAttack
+as a standard parameter-free robustness test. Ghamizi et al. [38] showed that chest X-ray
+robustness conclusions change sharply with dataset, architecture and metric. Dong et al.
+[39] noted the lack of unified and fair evaluation across medical defences, making cross-
+study comparison unreliable.
+
+
+2.6 Research Gap
+As shown in Table 1, recent studies either demonstrate the threat, detect and reject
+tampered images, or restore images and report image-quality metrics. Few combine
+gradient-based and GAN-based attacks in one study, and restoration is rarely validated by
+whether the correct lung cancer diagnosis is recovered. The proposed work addresses
+these gaps simultaneously: FGSM, PGD and GAN-splicing attack simulation, a tamper
+detector combining forensic cues with a CNN, a denoising autoencoder or GAN
+restoration model, and an evaluation protocol comparing classification accuracy on
+matched clean, tampered and restored images.
+
+Table 1. Literature review, analysis, and research gap findings.
+
+
+Study   Year   Modality /     Attack         Detection Restoration Diagnostic   Key Result
+               Data                                                Recovery
+
+[16]    2019   X-ray,         PGD, patch     ×         ×           ×            Attacks highly
+               fundus, skin                                                     successful
+
+[18]    2018   Chest X-ray    10 attacks     ×         ×           ×            Gradient attacks
+                                                                                effective
+
+[21]    2019   Lung CT        CT-GAN         ×         ×           ×            Radiologists
+                                                                                misled
+
+[17]    2021   X-ray,         FGSM, PGD,     ✓         ×           ×            >98% detection
+               fundus, skin   C&W                                               AUC
+
+[26]    2020   Chest X-ray    White/black-   ✓         ×           ×            Unsupervised
+                              box                                               detection
+
+[27]    2022   Lung CT        CT-GAN         ✓         ×           ×            Near-perfect
+                                                                                detection
+
+[28]    2024   CT, MRI        CT-GAN,        ✓         ×           ×            0.90 AUC
+                              diffusion                                         (injection)
+
+[29]    2018   ImageNet       FGSM,          ×         ✓           ✓            Feature-guided
+                              iterative                                         denoising
+
+
+
+                                                                                               Page 3 of 7
+Study   Year   Modality /    Attack       Detection Restoration Diagnostic    Key Result
+               Data                                             Recovery
+
+[32]    2022   CIFAR-10,     PGD,         ×         ✓           ✓             Beats prior
+               ImageNet      AutoAttack                                       purifiers
+
+[33]    2022   COVID-19,     PGD          ×         ✓           ✓             Retrain-free
+               skin                                                           robustness
+
+[34]    2022   Two medical   Adaptive     ✓         Partial     ✓             Detects adaptive
+               sets                                                           attacks
+
+This    2026   Lung cancer   FGSM, PGD,   ✓         ✓           ✓             Clean vs
+study          images        GAN                                              tampered vs
+                                                                              restored
+
+
+Table 1. Summary of representative published methods. × = not addressed. The proposed
+study addresses all identified gaps simultaneously.
+
+
+References
+[1] X. Wang, Y. Peng, L. Lu, Z. Lu, M. Bagheri, and R. M. Summers, “ChestX-ray8: Hospital-
+scale chest X-ray database and benchmarks on weakly-supervised classification and
+localization of common thorax diseases,” in Proc. IEEE CVPR, 2017, pp. 2097–2106.
+
+[2] P. Rajpurkar et al., “CheXNet: Radiologist-level pneumonia detection on chest X-rays
+with deep learning,” arXiv:1711.05225, 2017.
+
+[3] W. Ausawalaithong, A. Thirach, S. Marukatat, and T. Wilaiprasitporn, “Automatic lung
+cancer prediction from chest X-ray images using the deep learning approach,” in Proc.
+Biomedical Engineering International Conf. (BMEiCON), 2018.
+
+[4] D. Ardila et al., “End-to-end lung cancer screening with three-dimensional deep
+learning on low-dose chest computed tomography,” Nature Medicine, vol. 25, pp. 954–961,
+2019.
+
+[5] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in
+Proc. IEEE CVPR, 2016, pp. 770–778.
+
+[6] G. Huang, Z. Liu, L. van der Maaten, and K. Q. Weinberger, “Densely connected
+convolutional networks,” in Proc. IEEE CVPR, 2017, pp. 4700–4708.
+
+[7] M. Tan and Q. V. Le, “EfficientNet: Rethinking model scaling for convolutional neural
+networks,” in Proc. ICML, 2019, pp. 6105–6114.
+
+
+
+
+                                                                                             Page 4 of 7
+[8] R. M. Haralick, K. Shanmugam, and I. Dinstein, “Textural features for image
+classification,” IEEE Trans. Systems, Man, and Cybernetics, vol. SMC-3, no. 6, pp. 610–621,
+1973.
+
+[9] T. Ojala, M. Pietikäinen, and T. Mäenpää, “Multiresolution gray-scale and rotation
+invariant texture classification with local binary patterns,” IEEE Trans. Pattern Anal. Mach.
+Intell., vol. 24, no. 7, pp. 971–987, 2002.
+
+[10] H. J. W. L. Aerts et al., “Decoding tumour phenotype by noninvasive imaging using a
+quantitative radiomics approach,” Nature Communications, vol. 5, Art. no. 4006, 2014.
+
+[11] H. Alyasriy and M. Al-Huseiny, “The IQ-OTH/NCCD lung cancer dataset,” Mendeley
+Data, v4, 2023, doi: 10.17632/bhmdr45bh2.4.
+
+[12] C. Szegedy et al., “Intriguing properties of neural networks,” in Proc. ICLR, 2014.
+
+[13] I. J. Goodfellow, J. Shlens, and C. Szegedy, “Explaining and harnessing adversarial
+examples,” in Proc. ICLR, 2015.
+
+[14] A. Madry, A. Makelov, L. Schmidt, D. Tsipras, and A. Vladu, “Towards deep learning
+models resistant to adversarial attacks,” in Proc. ICLR, 2018.
+
+[15] N. Carlini and D. Wagner, “Towards evaluating the robustness of neural networks,” in
+Proc. IEEE Symp. Security and Privacy (S&P), 2017, pp. 39–57.
+
+[16] S. G. Finlayson, J. D. Bowers, J. Ito, J. L. Zittrain, A. L. Beam, and I. S. Kohane,
+“Adversarial attacks on medical machine learning,” Science, vol. 363, no. 6433, pp. 1287–
+1289, 2019.
+
+[17] X. Ma, Y. Niu, L. Gu, Y. Wang, Y. Zhao, J. Bailey, and F. Lu, “Understanding adversarial
+attacks on deep learning based medical image analysis systems,” Pattern Recognition, vol.
+110, Art. no. 107332, 2021.
+
+[18] S. A. Taghanaki, A. Das, and G. Hamarneh, “Vulnerability analysis of chest X-ray image
+classification against adversarial attacks,” in MICCAI Workshops (MLCN/DLF/iMIMIC),
+LNCS 11038, 2018, pp. 87–94.
+
+[19] H. Hirano, A. Minagi, and K. Takemoto, “Universal adversarial attacks on deep neural
+networks for medical image classification,” BMC Medical Imaging, vol. 21, Art. no. 9, 2021.
+
+[20] G. Bortsova et al., “Adversarial attack vulnerability of medical image analysis systems:
+Unexplored factors,” Medical Image Analysis, vol. 73, Art. no. 102141, 2021.
+
+
+
+
+                                                                                            Page 5 of 7
+[21] Y. Mirsky, T. Mahler, I. Shelef, and Y. Elovici, “CT-GAN: Malicious tampering of 3D
+medical imagery using deep learning,” in Proc. 28th USENIX Security Symp., 2019, pp. 461–
+478.
+
+[22] N. Krawetz, “A picture’s worth: Digital image analysis and forensics,” Black Hat
+Briefings USA, 2007.
+
+[23] J. Fridrich and J. Kodovský, “Rich models for steganalysis of digital images,” IEEE
+Trans. Inf. Forensics Security, vol. 7, no. 3, pp. 868–882, 2012.
+
+[24] B. Bayar and M. C. Stamm, “A deep learning approach to universal image manipulation
+detection using a new convolutional layer,” in Proc. 4th ACM IH&MMSec, 2016, pp. 5–10.
+
+[25] Y. Wu, W. AbdAlmageed, and P. Natarajan, “ManTra-Net: Manipulation tracing network
+for detection and localization of image forgeries with anomalous features,” in Proc.
+IEEE/CVF CVPR, 2019, pp. 9543–9552.
+
+[26] X. Li and D. Zhu, “Robust detection of adversarial attacks on medical images,” in Proc.
+IEEE ISBI, 2020, pp. 1154–1158.
+
+[27] S. Solaiyappan and Y. Wen, “Machine learning based medical image deepfake
+detection: A comparative study,” Machine Learning with Applications, vol. 8, Art. no.
+100298, 2022.
+
+[28] F. Grabovski, L. Yasur, G. Amit, and Y. Mirsky, “Back-in-time diffusion: Unsupervised
+detection of medical deepfakes,” arXiv:2407.15169, 2024.
+
+[29] F. Liao, M. Liang, Y. Dong, T. Pang, X. Hu, and J. Zhu, “Defense against adversarial
+attacks using high-level representation guided denoiser,” in Proc. IEEE CVPR, 2018, pp.
+1778–1787.
+
+[30] O. Ronneberger, P. Fischer, and T. Brox, “U-Net: Convolutional networks for
+biomedical image segmentation,” in Proc. MICCAI, 2015, pp. 234–241.
+
+[31] P. Samangouei, M. Kabkab, and R. Chellappa, “Defense-GAN: Protecting classifiers
+against adversarial attacks using generative models,” in Proc. ICLR, 2018.
+
+[32] W. Nie, B. Guo, Y. Huang, C. Xiao, A. Vahdat, and A. Anandkumar, “Diffusion models for
+adversarial purification,” in Proc. ICML, PMLR vol. 162, 2022, pp. 16805–16827.
+
+[33] M. Xu, T. Zhang, and D. Zhang, “MedRDF: A robust and retrain-less diagnostic
+framework for medical pretrained models against adversarial attack,” IEEE Trans. Medical
+Imaging, 2022 (arXiv:2111.14564).
+
+
+
+
+                                                                                            Page 6 of 7
+[34] Q. Yao, Z. He, and S. K. Zhou, “Medical Aegis: Robust adversarial protectors for
+medical images,” arXiv:2111.10969, 2022.
+
+[35] Z. Wang, A. C. Bovik, H. R. Sheikh, and E. P. Simoncelli, “Image quality assessment:
+From error visibility to structural similarity,” IEEE Trans. Image Process., vol. 13, no. 4, pp.
+600–612, 2004.
+
+[36] A. Athalye, N. Carlini, and D. Wagner, “Obfuscated gradients give a false sense of
+security: Circumventing defenses to adversarial examples,” in Proc. ICML, PMLR vol. 80,
+2018, pp. 274–283.
+
+[37] F. Croce and M. Hein, “Reliable evaluation of adversarial robustness with an ensemble
+of diverse parameter-free attacks,” in Proc. ICML, PMLR vol. 119, 2020, pp. 2206–2216.
+
+[38] S. Ghamizi, M. Cordy, M. Papadakis, and Y. Le Traon, “On evaluating adversarial
+robustness of chest X-ray classification: Pitfalls and best practices,” in Proc. SafeAI
+Workshop at AAAI-23, CEUR Workshop Proceedings, vol. 3381, 2023.
+
+[39] J. Dong, J. Chen, X. Xie, J. Lai, and H. Chen, “Survey on adversarial attack and defense
+for medical image analysis: Methods and challenges,” ACM Computing Surveys, 2024, doi:
+10.1145/3702638.
+
+
+
+
+                                                                                              Page 7 of 7
+

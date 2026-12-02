@@ -1,0 +1,172 @@
+Lungs Disease Thesis — Research Journey,
+Notebooks and Links
+ Nov 30, 2026 · ​Octolock
+
+This page is the one place to find every notebook, report and sheet from 9 Nov to 30 Nov
+2026. So far: 12 notebooks across three tracks (Kermany, RSNA, LIDC-IDRI) and 14 linked
+docs and sheets. The Phase 1 (224 px) notebooks have not yet run on a GPU.
+
+
+Important links
+
+ Document                           Type      Date      What it holds
+
+ Project Overview (master report)   Doc       21–30     Self-contained record: RQs, gaps,
+                                              Nov       method, results, literature, plan,
+                                                        update log, Section 13a timeline
+
+ Phase 1 Methodology —              Doc       29–30     12 sections + paper-style figure
+ Supervised and Mean Teacher at               Nov       for Phase 1
+ 224 px
+
+ FYDP Phase-I Evaluation Brief      Page      22 Nov    Committee checklist, baselines,
+                                                        Phase-II SSL design (§8)
+
+ Full research plan                 Doc       9 Nov     Task, datasets, FAPL, Q1 literature
+                                              →         matrix
+
+ 2-week sprint tracker              Tracker   10–23     Shared ticks for the sprint
+                                              Nov
+
+ SSL defense guide                  Doc       Nov       Methods, formulas, FAPL
+                                                        notation, defense Q&A
+
+ SSL pneumonia literature review    Doc       22 Nov    Gaps G1–G5, gain chart,
+ 2024–2026 (Ch. 2 draft)                                comparability
+
+ Unified literature matrix (90      Sheet     22 Nov    All papers deduplicated, themes,
+ papers)                                                gap links
+
+ RSNA journal papers 2024–2026      Sheet     17–18     Papers using RSNA directly +
+ (28 papers)                                  Nov       screening log
+
+
+
+
+                                                                                        Page 1 of 4
+Document                                Type        Date       What it holds
+
+RSNA dataset in-depth analysis          Doc         22 Nov     Readers, Not Normal pool,
+                                                               shortcuts, subset sampler
+
+Paper analysis — Shakil et al. 2026     Doc         Nov        What to adopt for FAPL
+
+Kermany research report                 Doc         16 Nov     Kermany track results
+
+Kermany thesis chapters 1–6             Doc         16 Nov     Chapter drafts
+
+Kermany slide deck                      Slides      16 Nov     15 slides + examiner Q&A
+
+
+
+
+Notebook inventory
+
+#     Notebook                                     Track     Built    What it does         Status
+
+1     Kermany_3class_FAPL.ipynb                    Kermany   16 Nov   Frozen features;     Done on
+                                                                      sup / MT / MT+PL     CPU
+                                                                      / FAPL; 150 runs
+
+2     Kermany_train_experiments.ipynb              Kermany   16 Nov   Data exploration     Partial run
+                                                                      + fine-tuning        on CPU;
+                                                                                           GPU run
+                                                                                           pending
+
+3     RSNA_pneumonia_data_preparation.ipynb        RSNA      18 Nov   Cleaning, patient    Verified on
+                                                                      split, subsets,      full release
+                                                                      cache, lung
+                                                                      masks
+
+4     Team Kaggle notebook Part 1 v2 + Parts 2–5   RSNA      20–22    Baselines,           Test
+      (v3, v3_1, v4)                                         Nov      DenseNet-121 512     AUROC
+                                                                      px, Grad-CAM,        0.987; Part 5
+                                                                      ablations            not run
+
+5     RSNA_SSL_MTFixMatchPP_2xT4.ipynb (v1,        RSNA      22–23    MT-FixMatch++        Re-run
+      v2)                                          Phase 2   Nov      replication, 90      needed
+                                                                      runs                 with NIH
+                                                                                           mapping
+                                                                                           file
+
+6     LIDC_IDRI_handcrafted_SSL.ipynb              LIDC-     28 Nov   1,624 features, 15   Tested on
+                                                   IDRI               methods, 10          40 patients
+                                                                      seeds
+
+
+
+
+                                                                                                    Page 2 of 4
+#        Notebook                                     Track       Built     What it does        Status
+
+7–12     RSNA Phase 1 × 6 (Colab 1 × T4, Kaggle 2 ×   RSNA        29 Nov,   Supervised vs       CPU smoke
+         T4, local PC; website data and Kaggle data   Phase 1     224 px    Mean Teacher,       test passed;
+         each)                                                    on 30     5/10/20/100% × 3    GPU run
+                                                                  Nov       seeds               pending
+
+
+Reference only: five team-shared Kaggle notebooks (U-Net lung segmentation, VGG16
+transfer, two Mask R-CNN forks, CNN segmentation + connected components), reviewed
+18 Nov.
+
+
+Timeline, date by date
+
+ Date          Step                                             Outcome
+
+ 30 Nov        Input size 256 → 224 px                          All Phase 1 docs, figures and
+                                                                notebooks updated
+
+ 29 Nov        Phase 1 redesign + six notebooks                 70/10/20 patient split; progress report,
+                                                                slides, final-defense roadmap
+
+ 28 Nov        LIDC-IDRI track                                  Notebook 6
+
+ 24 Nov        MT-FixMatch++ results                            Gain ≤ 0.002 AUROC; split flaw found
+
+ 22–23         Phase 2 notebook + 90-run job                    2.3 h on 2 × T4
+ Nov
+
+ 22 Nov        Deep RSNA analysis, SSL review,                  Gaps G1–G5; Phase-II data design
+               Phase-I brief, unified matrix
+
+ 21–22         Phase 1 supervised run                           AUROC 0.987, pointing game 0.704
+ Nov
+
+ 20 Nov        Team notebook v2                                 Patient leakage fixed
+
+ 18 Nov        Data preparation; reference                      Notebook 3
+               notebooks; SSL sheet
+
+ 17–18         RSNA literature rounds 2–4                       28 papers; no classic SSL on RSNA
+ Nov
+
+ 16 Nov        Kermany track                                    MT +0.013 AUROC at 5–10% labels
+
+
+
+
+                                                                                                         Page 3 of 4
+ Date       Step                                    Outcome
+
+ 9–10       Plan + sprint                           FAPL method, SRC-MT base paper
+ Nov
+
+
+
+
+Plan from here
+ 1. GPU smoke test, then the full Phase 1 run at 224 px (~32 runs, 4–6 h on Kaggle 2 × T4)
+   — gate G1.
+ 2. Re-run MT-FixMatch++ with the mapping file; add 1% labels and the Not Normal pool.
+ 3. Phase 2: FixMatch, MT-FixMatch++, FlexMatch/FreeMatch, SRC-MT, FAPL × four
+   backbones — gate G2 (FAPL go/no-go at ≤ 10% labels).
+ 4. Agree the 400 local X-ray split (~100 test, ~300 unlabelled) — gate G3.
+ 5. Full LIDC-IDRI run; Kermany GPU fine-tune.
+ 6. Paper submission (G4); final defense by Jun 2027 (G5).
+
+
+
+
+                                                                                      Page 4 of 4
+

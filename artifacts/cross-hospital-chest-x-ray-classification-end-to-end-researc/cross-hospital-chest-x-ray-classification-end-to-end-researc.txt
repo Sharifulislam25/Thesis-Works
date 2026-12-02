@@ -1,0 +1,619 @@
+Cross-Hospital Chest X-ray Classification:
+End-to-End Research Pipeline
+ Oct 11, 2026 · ​Octolock
+
+
+
+1. Precise topic
+Title: Image–Indication Late Fusion for Cross-Hospital Thoracic Finding Classification on
+Chest X-rays: Deep Imaging Models, Classical ML Text Models, and Box-Validated
+Explainability.
+
+Research question: Does a classical ML model on the pre-examination clinical indication
+text, fused with a deep chest X-ray classifier, raise external-hospital AUROC for five
+thoracic findings over the image-only model, without hurting calibration or where the
+model looks?
+
+Why the indication and not the full report. The report is written after the radiologist
+reads the image, so using it leaks the answer and cannot exist when the app is used. The
+indication (reason for the exam, e.g. "cough, fever, shortness of breath") exists before
+reading, so the web app can ask for it as an optional text box.
+
+Hypotheses
+
+    H1: image + text fusion beats image-only on external macro-AUROC (paired bootstrap,
+    95% CI excludes 0).
+    H2: lung-region preprocessing shrinks the internal-to-external AUROC gap of the
+    image-only model.
+    H3: the text-only model is clearly above chance but well below the image model, so
+    the two carry complementary signal.
+    H4: Grad-CAM from lung-crop models puts more energy inside radiologist boxes than
+    raw-image models.
+
+Contributions (word as "not found in our review", never "first")
+
+    C1: measured external benefit, or lack of benefit, of indication-text fusion across
+    hospitals.
+    C2: effect of lung-region preprocessing on the external gap, per finding.
+    C3: Grad-CAM scored against radiologist boxes (pointing game, box energy) across
+    backbones.
+
+
+
+
+                                                                                          Page 1 of 15
+     C4: open code, frozen splits, and a working web app.
+
+Honesty note. A null result for H1 is still publishable if the design is rigorous, but
+multimodal chest X-ray work is active. Before committing, search 2023–2026 papers on
+image + clinical-text fusion and external validation to confirm the angle is still open. I have
+not run that search for this document.
+
+
+2. Design overview
+The image goes through deep networks, the indication text goes through classical ML,
+and a small stacker fuses the two scores.
+
+
+
+
+pipeline overview · 2 branches, 1 fusion
+
+MIMIC-CXR trains and tunes everything. IU X-Ray tests images and text at a second
+hospital. VinDr-CXR tests images only at a third hospital and supplies the boxes for Grad-
+CAM scoring.
+
+Decisions to confirm with your supervisor
+
+
+
+
+                                                                                          Page 2 of 15
+   Five findings, multi-label, frontal views only.
+   Text input is the indication only, never findings or impression.
+   Primary endpoint: external macro-AUROC of fusion versus image-only on IU X-Ray.
+   TB is dropped from this design; reuse your lung-mask, cleaning, duplicate-check, and
+   app code from the TB pilot.
+
+
+3. Stage 1: Data
+Three public datasets cover the whole design: MIMIC-CXR trains and tests internally, IU X-
+Ray tests images and text at a second hospital, and VinDr-CXR tests images at a third
+hospital and supplies radiologist boxes. Details below are from memory; check sizes and
+access terms on each dataset page before you commit.
+
+
+Dataset       Role              Has      Has report text    Access                Notes
+                                images
+
+MIMIC-CXR     Train /           Yes      Yes (indication,   PhysioNet             Hundreds of
+(+ MIMIC-     validation /               findings,          credentialed: CITI    thousands of
+CXR-JPG)      internal test              impression)        training + data use   images; use
+                                                            agreement             downsized copies
+                                                                                  (224–320 px) and a
+                                                                                  subset if storage is
+                                                                                  tight
+
+IU X-Ray      External test,    Yes      Yes                Open                  Small (a few
+(Open-I)      images + text                                                       thousand studies)
+                                                                                  and mostly normal,
+                                                                                  so some findings
+                                                                                  will have few
+                                                                                  positives
+
+VinDr-CXR     External test,    Yes      No                 PhysioNet             Radiologist boxes
+              images only;                                  credentialed          for local findings;
+              box scoring                                                         request access
+                                                                                  first
+
+CheXpert or   Fallback image-   Yes      No                 Registration / open   Use only if a
+NIH ChestX-   only external                                                       request is delayed
+ray14         set
+
+
+Start today: the CITI course and PhysioNet requests for MIMIC-CXR and VinDr-CXR take
+days to weeks. Download IU X-Ray first so you can build the text pipeline while you wait.
+
+
+
+
+                                                                                                 Page 3 of 15
+Five target findings. Cardiomegaly, pleural effusion, pneumothorax, consolidation,
+atelectasis. All five exist in MIMIC-CXR labels and, to my knowledge, in VinDr-CXR's local
+labels. Write the label-mapping table below before any training; mismatched definitions
+are the most common cross-dataset error.
+
+
+ Finding           MIMIC-CXR label      IU X-Ray label source             VinDr-CXR label
+                   source                                                 source
+
+ Cardiomegaly      Provided labeler     Same rule-based labeler run on    Radiologist label
+                   output               findings + impression             + box
+
+ Pleural           Provided             Same labeler                      Radiologist label
+ effusion                                                                 + box
+
+ Pneumothorax      Provided             Same labeler                      Radiologist label
+                                                                          + box
+
+ Consolidation     Provided             Same labeler                      Radiologist label
+                                                                          + box
+
+ Atelectasis       Provided             Same labeler                      Radiologist label
+                                                                          + box
+
+
+Label rules
+
+    Uncertain labels: mask them out of the training loss and exclude them from
+    evaluation, rather than guessing.
+    Run the same labeler version on MIMIC-CXR and IU X-Ray reports so label noise is
+    comparable across the two hospitals.
+    After labeling IU X-Ray, count positives per finding. Drop or flag any finding with
+    fewer than about 50 external positives, because its AUROC interval will be too wide to
+    interpret.
+    Labeler outputs are noisy labels, not ground truth. State this in the limitations; VinDr-
+    CXR radiologist labels are the cleaner external reference.
+
+Text field for the ML models. Use only the indication section. Never feed findings or
+impression to the text model, because they describe the image and would leak the label.
+Many indications are empty or generic ("chest pain"); keep an explicit "no indication"
+token and report how often it occurs.
+
+
+
+
+                                                                                          Page 4 of 15
+4. Stage 2: Cleaning, splits, leakage control
+Every experiment reads one frozen splits.csv , so the paper, the ablations, and the app
+all use identical data.
+
+ 1. Select images. Keep frontal views only (PA or AP). Drop lateral views, corrupt files,
+      and near-blank images.
+ 2. Join text to images. One row per study: image path, study ID, patient ID, indication
+      text, labels, hospital.
+ 3. Patient-level splits. Split MIMIC-CXR by patient into 70 / 15 / 15 train / validation /
+    internal test. Never split by image, because one patient has many studies. IU X-Ray
+      and VinDr-CXR are external test only: never used for training, tuning, or threshold
+      choice.
+ 4. Duplicate check across datasets. Use perceptual hash to shortlist, then confirm with
+      pixel correlation, since hash alone gives false duplicates (you saw this in the TB pilot).
+      Remove any external image that matches a training image.
+ 5. Text leakage check. Confirm the text model input contains no findings or impression
+    text. Run a keyword scan on the indication field for label words and report how many
+      rows contain them; these are legitimate pre-read hints, but count them.
+ 6. Class balance report. Positives per finding per split, written to
+    results/data_summary.csv before any model is trained.
+ 7. Freeze. Save splits.csv , the label-mapping table, and a hash of both. Any change
+      creates a new version number.
+
+Tuning rule. Hyperparameters, early stopping, and the decision threshold are chosen on
+the MIMIC-CXR validation split only. The external sets are touched once per final model,
+then reported.
+
+
+5. Stage 3: Image preprocessing variants
+Four variants are compared with everything else held fixed. They test H2 and feed the
+explainability scoring.
+
+
+ ID       Variant           What it does                        Why it is included
+
+ P0       Raw               Resize to 320 px, intensity         Baseline most papers use
+                            normalize
+
+
+
+
+                                                                                           Page 5 of 15
+ ID       Variant         What it does                         Why it is included
+
+ P1       CLAHE           Contrast-limited adaptive            Common contrast fix; helps
+                          histogram equalization on P0         some scanners
+
+ P2       Lung crop       TorchXRayVision PSPNet lung          Removes borders and text
+                          mask, bounding box with a tight      markers; your TB pilot showed
+                          margin, then resize                  a large external gain from it
+
+ P3       Lung crop +     P2 followed by CLAHE                 Tests whether the two steps
+          CLAHE                                                add up
+
+
+Rules
+
+      Compute lung masks once and cache them; save mask quality flags (mask area ratio,
+      empty-mask failures).
+      Keep the crop margin small. In the TB pilot a 5% margin still included markers, so test
+      2–3% and check a sample by eye.
+      Report how many images fail masking per dataset. Fall back to P0 for those and say so.
+      Training augmentation is identical across variants: small rotation (±7°), scale (±10%),
+      brightness/contrast jitter. No horizontal flip, because heart position matters for
+      cardiomegaly.
+      One preprocess(image, variant) function is imported by training, evaluation, and
+      the app, so they cannot disagree.
+
+
+6. Stage 4: Text pipeline with classical ML models
+The text branch predicts the same five findings from the indication text alone, using
+classical ML as you requested. It is fast, interpretable, and runs on CPU.
+
+Cleaning
+
+      Lowercase, strip de-identification placeholders, collapse whitespace.
+      Expand common clinical abbreviations with a small dictionary (e.g. SOB, r/o, c/w, f/u);
+      keep the dictionary in the repo.
+      Mark simple negation ("no fever" → NEG_fever ) with a rule-based pass, and compare
+      with and without it as an ablation.
+      Empty indication → a single NO_INDICATION token.
+
+Features (fit on the training split only)
+
+
+
+                                                                                           Page 6 of 15
+    TF-IDF on word unigrams and bigrams, minimum document frequency 3.
+    Optional TF-IDF on character n-grams (3–5) to absorb spelling variants.
+    Hand-built flags: presence of fever, cough, chest pain, dyspnea, trauma, post-
+    operative, line/tube check.
+
+Models (one-vs-rest for the five findings)
+
+
+ Model                                     Why
+
+ Logistic regression (L2)                  Strong, calibrated text baseline; coefficients
+                                           show which words drive each finding
+
+ Linear SVM (with probability              Often the best sparse-text classifier
+ calibration)
+
+ Complement / multinomial Naive Bayes      Fast reference point
+
+ Random forest                             Non-linear baseline on the hand-built flags + TF-
+                                           IDF
+
+ XGBoost or LightGBM                       Gradient-boosted trees; strongest tabular-style
+                                           option
+
+
+Protocol
+
+    Patient-grouped 5-fold cross-validation on the training split for hyperparameters; final
+    choice on the validation split.
+    Add a prevalence-only baseline (always predicts the training prevalence) so you can
+    show the text model beats chance.
+    Metrics: per-finding AUROC and AUPRC with bootstrap 95% CIs, plus calibration
+    (ECE).
+    Test the best text model on MIMIC-CXR (internal) and IU X-Ray (external). A big drop
+    across hospitals is itself a finding, because indication wording differs by site.
+    Interpretability: top positive and negative n-grams per finding for the paper and the
+    app.
+
+Expectation. Indication text alone should carry real but modest signal for some findings
+(e.g. "post-op" or "line check" with effusion or pneumothorax) and little for others. That is
+what H3 predicts; do not tune the text model to look stronger than it is.
+
+
+
+
+                                                                                            Page 7 of 15
+7. Stage 5: Deep learning image models and training protocol
+The image branch is multi-label: one network, five sigmoid outputs, one per finding.
+
+Backbones
+
+
+ Backbone                    Family                         Role
+
+ DenseNet121                 CNN, ImageNet-pretrained       Standard chest X-ray
+                                                            reference
+
+ EfficientNet-B3             CNN, ImageNet-pretrained       Accuracy per parameter
+
+ ResNet50                    CNN, ImageNet-pretrained       Common baseline reviewers
+                                                            expect
+
+ ConvNeXt-Tiny or ViT-       Modern CNN / transformer,      Tests whether architecture
+ B/16                        ImageNet-pretrained            type matters under hospital
+                                                            shift
+
+ CXR-pretrained              Domain-pretrained              Separate comparison only; see
+ DenseNet121 (optional)                                     caution below
+
+
+Caution on CXR-pretrained weights. Some public chest X-ray weights were trained on
+many datasets, which may include IU X-Ray (Open-I) or MIMIC-CXR images. Check each
+weight's training data before use. If it overlaps your test sets, the external result is
+contaminated, so keep it out of the main comparison or report it clearly labeled.
+
+Training recipe
+
+    Loss: binary cross-entropy with per-finding positive weights; uncertain labels masked
+    out.
+    Optimizer: AdamW, learning rate 1e-4, weight decay 1e-2, cosine schedule with one
+    warm-up epoch.
+    Batch 32–64, mixed precision, input 320 px (224 px for ViT).
+    Up to 20 epochs; early stopping on validation macro-AUROC with patience 4.
+    Three seeds per configuration; report mean ± standard deviation.
+    Log every run (config, seed, epoch metrics, best checkpoint path) to one CSV.
+
+Run the grid in stages, not all at once
+
+
+
+
+                                                                                       Page 8 of 15
+ Stage    Runs                                                    Goal
+
+ A        1 backbone × P0 × 1 seed on a small MIMIC-CXR           Prove the pipeline end to end
+          subset
+
+ B        4 backbones × P0 × 1 seed                               Pick the two best backbones
+
+ C        2 best backbones × P0–P3 × 3 seeds (24 runs)            Preprocessing effect (H2)
+
+ D        Best configuration × 3 seeds, full data                 Final numbers for the paper
+
+
+If the GPU is slow, shrink the MIMIC-CXR training subset before cutting seeds or external
+tests; those are what reviewers check.
+
+
+
+8. Stage 6: Fusion, evaluation, calibration, external validation
+Primary endpoint: macro-AUROC on IU X-Ray, fusion model versus the same image model
+alone, over findings with enough external positives. Everything else is secondary.
+
+Fusion design (late fusion). The image network and the text model are trained separately,
+then combined on their output scores, so each stays independently testable.
+
+
+ Model                  Inputs        How combined
+
+ F0 Image only          Image         Best image model alone
+
+ F1 Text only           Indication    Best text model alone
+
+ F2 Average             Both          Mean of the two probabilities per finding
+
+ F3 Logistic stacker    Both          Logistic regression on the image logit and the text
+                                      logit, plus a "no indication" flag; fit on MIMIC-CXR
+                                      validation predictions
+
+ F4 Boosted stacker     Both          Small gradient-boosted model on the same inputs;
+                                      compare with F3
+
+
+Text scores given to the stacker must be out-of-fold, otherwise the stacker sees over-
+optimistic text scores. When the indication is missing, the stacker falls back to the image
+score. VinDr-CXR has no text, so it tests image-only models; fusion is tested on MIMIC-
+CXR and IU X-Ray.
+
+Metrics
+
+
+                                                                                             Page 9 of 15
+    Per-finding and macro AUROC and AUPRC, with 95% confidence intervals from a
+    patient-level bootstrap (1,000 resamples).
+    Internal-to-external gap: internal AUROC minus external AUROC, per finding and
+    model. This is the headline number for H2.
+    Sensitivity at 90% specificity, with the threshold chosen on MIMIC-CXR validation
+    and applied unchanged to external data.
+    Calibration: expected calibration error, Brier score, reliability curves.
+
+Calibration rule. Fit temperature scaling on MIMIC-CXR validation and apply it unchanged
+to external data. Report a recalibrated-on-external result only as a labeled upper bound,
+because it uses external labels.
+
+Selective prediction. Let the model abstain on the least confident cases; plot AUROC
+against coverage on external data. This supports the app's "uncertain, refer to a
+radiologist" flag.
+
+Comparing models. Paired DeLong test or paired bootstrap on the same images. Never
+claim a winner from overlapping confidence intervals alone.
+
+
+9. Stage 7: Explainability, scored against radiologist boxes
+Heatmaps are only evidence if you measure them. This stage turns Grad-CAM into
+numbers using VinDr-CXR radiologist boxes (H4).
+
+Image explanations
+
+    Grad-CAM on the last convolutional block for CNN backbones; attention rollout for
+    ViT. Add Grad-CAM++ as a robustness check.
+    Compute maps only for images where the finding is truly present and a box exists, per
+    finding.
+
+Scores
+
+
+ Metric               What it measures
+
+ Pointing game        Does the heatmap's peak fall inside a radiologist
+                      box? (hit rate)
+
+ Box energy           Share of total heatmap energy inside the boxes
+
+
+
+
+                                                                                    Page 10 of 15
+ Metric               What it measures
+
+ IoU at a threshold   Overlap between the thresholded heatmap and
+                      the box; report it at one fixed threshold, chosen on
+                      a held-out slice
+
+ In-lung ratio        Share of heatmap energy inside the lung mask; low
+                      values flag shortcut use (markers, borders)
+
+
+Comparisons. Score each backbone and each preprocessing variant (P0–P3), then test
+H4 with a paired test across images. Report per finding: cardiomegaly and effusion
+usually localize well, while pneumothorax and atelectasis are harder, so averaging hides
+this.
+
+Text explanations. Show the top n-grams that pushed the text score for each finding,
+using the logistic regression coefficients.
+
+Limits to state. Grad-CAM is coarse and does not prove causal reasoning. Boxes mark
+where radiologists drew, not everything the model may legitimately use. Say "localization
+agreement", not "the model reasons like a radiologist".
+
+
+10. Stage 8: Experiments, statistics, ablations
+Six experiments answer the four hypotheses; each has one table or figure in the paper.
+
+
+
+
+                                                                                     Page 11 of 15
+ ID       Experiment                              Tests                 Output
+
+ E1       Image backbones on P0, internal and     Baseline, backbone    AUROC table with
+          external                                effect                CIs
+
+ E2       Preprocessing P0–P3 on the two best     H2                    Gap table, per
+          backbones                                                     finding
+
+ E3       Text ML models, internal and external   H3                    AUROC table, top n-
+                                                                        grams
+
+ E4       Fusion F0–F4 on MIMIC-CXR and IU        H1 (primary)          Paired difference
+          X-Ray                                                         with CI
+
+ E5       Calibration and selective prediction    Reliability           ECE, coverage curve
+
+ E6       Box-scored Grad-CAM on VinDr-CXR        H4                    Pointing game, box
+                                                                        energy
+
+
+Statistical plan
+
+      Seeds: mean ± standard deviation over 3 seeds; confidence intervals from a patient-
+      level bootstrap over test images.
+      Paired comparisons: DeLong or paired bootstrap of the AUROC difference between
+      two models on the same images.
+      Multiple testing: Holm correction across the five findings; state raw and corrected p-
+      values.
+      Many configurations at once: Friedman test with Nemenyi post hoc across findings
+      and backbones.
+      Always report effect size (AUROC difference with CI), not only p-values.
+
+Ablations
+
+      Text: with and without negation marking; word vs word + character n-grams; each
+      model type.
+      Fusion: stacker type (F3 vs F4); fusion without the "no indication" flag; fusion when
+      indication is deliberately blanked.
+      Image: crop margin (2%, 3%, 5%); with and without augmentation; 224 vs 320 px.
+      Robustness: apply mild blur, noise, and contrast shifts to the external images and
+      measure the AUROC drop per variant.
+
+
+
+
+                                                                                         Page 12 of 15
+Reporting rules. Report every run, including failures. Do not select the best seed on the
+external set. State which finding each result depends on, because a macro average can
+hide a loss on one finding.
+
+
+11. Stage 9: Web app for the defense
+The app is a thin Streamlit front end over the saved models, built after the paper's
+numbers are final. It imports the same preprocess function and the same fitted text and
+stacker models as the experiments, so the app and the paper cannot disagree.
+
+User flow
+
+ 1. Upload a frontal chest X-ray (PNG or JPEG). Optionally type the clinical indication.
+ 2. Quality check: image size, frontal-view check, blank or corrupt file warning.
+ 3. Show the lung mask and crop (variant chosen in the paper).
+ 4. Predict the five findings with calibrated probabilities: image-only, and fused if an
+    indication was entered.
+ 5. Overlay Grad-CAM for the selected finding; show top words from the indication that
+    influenced the text score.
+ 6. Show an "uncertain, refer to a radiologist" flag when confidence falls inside the
+    abstention band chosen from the selective-prediction curve.
+ 7. Export a one-page PDF summary of the result.
+
+Engineering notes
+
+    Cache loaded models and lung masks so repeat uploads return in about a second on
+    CPU (your TB app did this).
+    No uploaded image or text is stored; say so on screen.
+    Show a fixed disclaimer: research prototype, not a medical device, not for clinical
+    decisions.
+    Keep a small set of demo images (from the open IU X-Ray set only) so the defense
+    does not depend on live uploads.
+    A "compare" toggle showing image-only vs fused output makes H1 visible to the
+    examiners.
+
+
+12. Repository, timeline, risks, Q1 checklist
+Repository layout
+
+
+
+                                                                                        Page 13 of 15
+ data/          raw/    interim/    splits.csv     label_map.csv
+ src/           datasets.py     clean.py    lungseg.py     preprocess.py
+                text_clean.py text_models.py img_models.py
+                train_img.py fuse.py evaluate.py xai.py
+ configs/       one YAML per experiment
+ results/       runs.csv     tables/    figures/
+ app/           app.py (loads saved models only)
+ paper/         draft, figures, references
+
+
+Timeline (14 weeks; scale to your defense date)
+
+ 1. Weeks 1–2: submit access requests; download IU X-Ray; build loaders, label map,
+   cleaning, splits.csv ; text cleaning.
+ 2. Weeks 3–4: text ML models (E3) on IU X-Ray while MIMIC-CXR access is pending;
+    image pipeline Stage A end to end.
+ 3. Weeks 5–6: backbone comparison (Stage B); lung masks cached for all datasets.
+ 4. Weeks 7–9: preprocessing grid with 3 seeds (Stage C, E2).
+ 5. Weeks 10–11: fusion, calibration, external tests (E4, E5); statistics.
+ 6. Week 12: box-scored explainability on VinDr-CXR (E6).
+ 7. Weeks 13–14: web app, figures, paper draft, defense slides.
+
+Risks and fallbacks
+
+   MIMIC-CXR or VinDr-CXR approval is slow: build everything on IU X-Ray and a
+   CheXpert or NIH image set first; the code does not change.
+   IU X-Ray has too few positives for some findings: drop those findings from the
+   primary endpoint and say why.
+   Indication text adds nothing: report it as a null result with the confidence interval; the
+   preprocessing and localization contributions still stand.
+   Compute runs short: cut the MIMIC-CXR training subset, not seeds or external tests.
+   Weights trained on test data: verify pretrained weights' training sets before using
+   them.
+
+Q1 checklist
+
+   Clear hypotheses stated before results, with one primary endpoint.
+   At least two external hospitals, never used for tuning.
+   Several backbones, three seeds, confidence intervals, paired tests, Holm correction.
+   Calibration and selective prediction, not accuracy alone.
+
+
+
+                                                                                       Page 14 of 15
+   Box-scored explainability with stated limits.
+   Code, splits, and label map released; the app uses the same code.
+   Honest limitations: noisy labeler-derived labels, mostly normal external data,
+   indication quality varying by site.
+   A literature check of 2023–2026 work completed before submission, and a co-author
+   supervisor, since journal-level polishing usually takes months after the defense.
+
+Accuracy expectation. Do not target a specific accuracy. On this task, strong models
+reach moderate to high AUROC per finding, and cross-hospital drops are normal. A well-
+explained gap with a measured fix is what a Q1 reviewer rewards; a 99% single-dataset
+claim is a warning sign.
+
+
+
+
+                                                                                    Page 15 of 15
+

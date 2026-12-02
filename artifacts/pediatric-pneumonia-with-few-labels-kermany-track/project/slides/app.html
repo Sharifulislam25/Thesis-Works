@@ -1,0 +1,19 @@
+<section id="app" class="mist" data-transition="fade">
+<p class="eyebrow">Deployment</p>
+<h2>A doctor-facing prototype in the browser</h2>
+<div class="row" style="align-items:flex-start">
+<img src="/_blob/fb3b332e81d7557c52a6bbe384b7836f" alt="Screenshot of the web app: a worklist of three X-rays sorted by pneumonia probability, and the selected X-ray with a heatmap and calibrated probabilities." style="width:900px;height:617px;object-fit:contain;border-radius:12px">
+<div class="col">
+<ul class="check">
+<li>Calibrated probabilities and P(pneumonia), with a screening or balanced flag</li>
+<li>Worklist sorted by P(pneumonia) for triage</li>
+<li>Grad-CAM heatmap for any class</li>
+<li>Warning for images unlike the training data</li>
+<li>Model card with test performance and limitations</li>
+<li>Images never leave the computer</li>
+</ul>
+<p class="small" style="margin-top:16px">Research prototype, not a medical device. Run locally with <b>python serve.py</b>.</p>
+</div>
+</div>
+<aside>The app loads the 15 MB ONNX model with ONNX Runtime Web. Its preprocessing reproduces training exactly; browser and Python agree to within 0.0007. That needed two fixes: matching PIL's resize, and decoding without colour management, because the normal images carry an embedded colour profile. The out-of-distribution warning fires on 1.6 percent of real test X-rays and on all noise, blank and inverted inputs, but only 7 of 20 rotated X-rays.</aside>
+</section>

@@ -1,0 +1,21 @@
+<section id="data" data-transition="fade">
+<p class="eyebrow">Data and audit</p>
+<h2>5,856 frontal X-rays from one hospital, children aged 1–5</h2>
+<div class="row">
+<div class="col" style="flex:1.1">
+<table>
+<tr><th style="width:34%">Official folder</th><th>Normal</th><th>Bacterial</th><th>Viral</th><th>Total</th></tr>
+<tr><td>Train</td><td>1,349</td><td>2,538</td><td>1,345</td><td>5,232</td></tr>
+<tr><td>Test</td><td>234</td><td>242</td><td>148</td><td>624</td></tr>
+</table>
+<p class="small" style="margin-top:20px">Official Mendeley v2 release, checksum verified, CC BY 4.0. Subtype labels come from file names, with no microbiology.</p>
+<p style="margin-top:32px">Primary protocol: a <b>patient-disjoint</b> re-split, 4,183 train / 697 validation / 976 test images, no patient group in two sets.</p>
+</div>
+<div class="col" style="gap:20px">
+<div class="card" style="padding:24px 28px"><h3>170 patient IDs</h3><p>appear in both official folders.</p></div>
+<div class="card" style="padding:24px 28px"><h3>34 near-duplicate pairs</h3><p>33 within one patient; none across folders.</p></div>
+<div class="card" style="padding:24px 28px"><h3>1,349 of 1,349 normals</h3><p>in the train folder carry a Photoshop colour profile. No pneumonia image does.</p></div>
+</div>
+</div>
+<aside>The audit came before any modelling. Patient IDs recur across the official folders, which is why the main results use a patient-disjoint split. Near-duplicates were found by correlating 32 by 32 thumbnails; a 64-bit perceptual hash was far too coarse for chest X-rays. The colour-profile finding is a file-level difference between classes that a model could in principle exploit.</aside>
+</section>

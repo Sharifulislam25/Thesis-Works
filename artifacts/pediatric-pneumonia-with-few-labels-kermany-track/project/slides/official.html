@@ -1,0 +1,10 @@
+<section id="official" data-transition="fade">
+<p class="eyebrow">Results · why the official split looks better</p>
+<h2>The official test folder is unusually easy to subtype</h2>
+<div class="cards">
+<div class="card"><h3>Shared patient IDs are not the cause</h3><p class="num warn">0.928 vs 0.977</p><p>Bacterial-vs-viral AUROC on official-test images whose patient ID is also in training (277) vs not (113). Shared IDs are harder, not easier.</p></div>
+<div class="card"><h3>The folder itself is easier</h3><p class="num">0.995 vs 0.768</p><p>Same patient-split model, which saw none of these patients: test images from the official test folder (110) vs from the official train folder (866).</p></div>
+</div>
+<p style="margin-top:40px">Pneumonia vs normal is not inflated: 0.971 on the official split vs 0.990 patient-disjoint. Published Kermany accuracies near 90% largely reflect an easy test set.</p>
+<aside>I first expected patient overlap to explain the gap. It does not: shared IDs score lower. The patient-split model, which never saw any of these children, subtypes images from the official test folder almost perfectly and the rest much worse. Why the folder is easier is not documented; more careful selection or grading of the test set is a plausible guess, and I present it as a hypothesis.</aside>
+</section>

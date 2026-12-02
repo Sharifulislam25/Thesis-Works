@@ -1,0 +1,26 @@
+<section id="limits" data-transition="fade">
+<p class="eyebrow">Limitations and next steps</p>
+<h2>What this does not show yet</h2>
+<div class="row">
+<div class="col">
+<h3>Limitations</h3>
+<ul class="check">
+<li>Fine-tuning only partial and short (CPU); full fine-tuning untested</li>
+<li>7×7 Grad-CAM and a lung atlas, not per-image masks</li>
+<li>Subtype labels from file names, no microbiology</li>
+<li>One hospital, ages 1–5, no external test set</li>
+<li>Possible file-level shortcut between normal and pneumonia images</li>
+</ul>
+</div>
+<div class="col">
+<h3>Next steps</h3>
+<ol class="check">
+<li>Full fine-tuning on the department GPU with class-balanced pseudo-labels</li>
+<li>Re-test the lung gate with per-image masks; drop it if it stays at chance</li>
+<li>Add an external pediatric test set, such as PediCXR (Vietnam)</li>
+<li>Radiologist review of 50 model–label disagreements</li>
+</ol>
+</div>
+</div>
+<aside>Partial fine-tuning on the CPU answered part of the open question: training part of the network did not help, and semi-supervised learning hurt because the viral class collapsed. Full fine-tuning on a GPU, with a quota of pseudo-labels per class, is the experiment that could still change that. The training notebook runs it unchanged when a GPU is present.</aside>
+</section>

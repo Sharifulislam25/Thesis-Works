@@ -1,0 +1,13 @@
+<section id="gates" data-transition="fade">
+<p class="eyebrow">Results · what the gates do (5% labels)</p>
+<h2>kNN raises precision; the lung gate is at chance</h2>
+<table>
+<tr><th style="width:36%">Method</th><th>Kept</th><th>Precision</th><th>Bacterial / viral kept</th><th>Lung gate AUROC</th></tr>
+<tr><td>MT + pseudo-labels (0.95)</td><td>24.1%</td><td>94.2%</td><td>175 / 46</td><td>—</td></tr>
+<tr><td>FAPL, pre-specified</td><td>22.6%</td><td>95.8%</td><td>1 / 8</td><td>0.46</td></tr>
+<tr><td>FAPL, calibrated lung gate</td><td>44.9%</td><td>90.1%</td><td>706 / 184</td><td>0.47</td></tr>
+<tr><td>FAPL without lung gate</td><td>49.1%</td><td>89.9%</td><td>843 / 216</td><td>—</td></tr>
+</table>
+<img src="/_blob/2f2cf893258f11cffd4b45a5c089b640" alt="Six test X-rays with Grad-CAM overlays and the lung atlas outline: for normal images attention sits on the heart, for pneumonia it often spreads outside the lungs." style="width:1523px;height:330px;object-fit:contain;margin-top:28px">
+<aside>The kNN vote in RAD-DINO space raises precision by two to three points among images that pass the confidence gate, and keeps both pneumonia classes. The lung gate cannot tell right from wrong pseudo-labels: its AUROC for correctness is 0.46 to 0.50. At 60 percent it removes pneumonia almost completely, so the pre-specified FAPL trains on normal pseudo-labels only. The Grad-CAM strip shows why: at 7 by 7 resolution, attention for normal images sits on the heart, and for pneumonia it spills outside the lung outline.</aside>
+</section>

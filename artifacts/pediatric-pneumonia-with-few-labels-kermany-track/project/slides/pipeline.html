@@ -1,0 +1,17 @@
+<section id="pipeline" class="mist" data-transition="fade">
+<p class="eyebrow">Method</p>
+<h2>Encode every image once, then run many cheap experiments</h2>
+<div class="flow">
+<div class="step"><h3>Image cache</h3><p>Grayscale, 256×256, all 5,856 images. Patient groups and near-duplicates fixed here.</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><h3>Frozen encoders</h3><p>CXR DenseNet-121: clean, weak and strong views. RAD-DINO: independent embedding. Lung atlas from 240 masks.</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step hl"><h3>Small heads</h3><p>Supervised, Mean Teacher, MT + pseudo-labels, FAPL and ablations: 150 runs, about an hour on 2 CPU cores.</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><h3>Evaluation</h3><p>Patient-disjoint test, 3 seeds, patient-level bootstrap CIs, thresholds chosen on validation.</p></div>
+<x-shape kind="arrow-right" class="arrow"></x-shape>
+<div class="step"><h3>Deployment</h3><p>Backbone + head + calibration + Grad-CAM + OOD score in one 15 MB ONNX file.</p></div>
+</div>
+<p style="margin-top:48px">This is Track F from the master plan. Track E, end-to-end fine-tuning with per-image lung masks, is written and tested for the department GPU but not yet run.</p>
+<aside>Feature extraction is the only slow step, about an hour and a half on this CPU. After that every experiment trains a small head in seconds, which is what made 150 runs possible. The price is that the backbone never learns from the unlabeled images, which matters for interpreting the semi-supervised results.</aside>
+</section>

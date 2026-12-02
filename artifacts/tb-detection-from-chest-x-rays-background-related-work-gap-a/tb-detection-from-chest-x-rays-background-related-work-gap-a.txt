@@ -1,0 +1,3073 @@
+Separating TB from Other Lung Disease on
+Chest X-Rays: Cross-Dataset Generalization
+and Measured Grad-CAM — Background,
+Related Work, Gaps and Research Questions
+ Oct 8, 2026 · ​Octolock
+
+
+
+Executive Summary
+Direction (revised after round 2). The project classifies chest X-rays as healthy, other
+lung abnormality, or TB, with TB versus non-TB as the main endpoint. It trains on TBX11K
+and tests, unchanged, on VinDr-CXR (Vietnam), Shenzhen (China) and Montgomery
+(USA). It is framed as a controlled study of whether such a classifier still works in another
+country, and whether its Grad-CAM maps hit the radiologist-marked TB lesions. It is not a
+search for the highest accuracy.
+
+Why. TB caused about 10.7 million illnesses and more than 1.2 million deaths in 2024, and
+roughly one in five cases was not diagnosed or reported [1]. WHO recommends chest X-
+rays with computer-aided detection for adult screening [3]. Of the 26 studies reviewed
+(20 in SJR Q1 journals), most report 97–99.9% accuracy on one dataset, usually TB versus
+normal. Only 8 test on another site, and those lose performance, including the two Q1
+studies the supervisor suggested (AUC 0.903 to 0.682 in [57]; lower zero-shot AUROC in
+[58]). Preprocessing effects are measured only internally, and Grad-CAM is shown but
+not measured.
+
+Research questions. RQ1: How much does training with sick-but-non-TB images change
+TB detection, especially false alarms on other diseases? RQ2: How much does
+performance change from TBX11K to VinDr-CXR, Shenzhen and Montgomery? RQ3: Does
+lung-region preprocessing reduce that change? RQ4: Do Grad-CAM maps fall on the
+radiologist TB boxes, internally and externally, and does preprocessing change this?
+Model comparison is now part of the method, not a research question.
+
+Feasibility. The datasets are public and small, and a working pipeline and Streamlit
+prototype already exist. A pilot already suggests the questions are worth asking: external
+AUC ranged from 0.575 to 0.910 depending mainly on preprocessing (Section 10.3).
+
+
+
+
+                                                                                        Page 1 of 66
+Honest scope. This is a comparative and experimental study. Its contribution is careful
+evidence (cross-dataset tests, confidence intervals, measured explanations), not a new
+architecture or a clinical tool.
+
+How to read this report. Section 0 answers the round-2 feedback: the task, the named
+datasets and where the novelty comes from. Sections 1–4 answer "background study";
+Sections 5–7 and 10 "compare with related work"; Section 11 "gap analysis"; Sections 12–15
+and 17 "RQ design" (mapping in Section 21). Data extraction is from abstracts and must be
+completed from full texts (Section 5.1).
+
+
+0. Round-2 Scope Decision: Task, Datasets and Novelty
+
+0.1 Which task
+Decision. The task is TB versus other lung disease. Each chest X-ray is classified as
+healthy, other lung abnormality (sick, not TB) or TB, and the primary endpoint is TB versus
+non-TB, where non-TB includes the sick-but-not-TB images. TB versus normal is kept only
+as a secondary analysis for comparison with earlier work. TB type and severity are out of
+scope.
+
+Why. In TB versus normal, every negative image is healthy, so a model can score well just
+by detecting any abnormality. The TBX11K authors make this argument and add 5,000 sick-
+but-non-TB images for exactly this reason [27]. Screening is also where it bites: in Chen et
+al. (S8), external AUC fell from 0.951–0.975 to 0.828 when other abnormal X-rays were
+added to the negatives [34].
+
+
+ Option           Question it          Public data with   State of the      Decision
+                  answers              these labels       literature
+
+ A. TB vs         Can a model tell a   Shenzhen (662),    Saturated:        Secondary only,
+ normal           TB X-ray from a      Montgomery         most of the 24    for comparison
+                  healthy one?         (138) [23]; TB     reviewed          with prior work
+                                       Chest X-ray        studies report
+                                       Database [10]      97–99.9% on a
+                                                          single dataset.
+                                                          Healthy-only
+                                                          negatives
+                                                          inflate results
+                                                          [27]
+
+
+
+
+                                                                                       Page 2 of 66
+ Option          Question it         Public data with      State of the       Decision
+                 answers             these labels          literature
+
+ B. TB vs        Can a model         TBX11K: 5,000         Done               Chosen
+ other lung      separate TB from    healthy, 5,000        internally:
+ disease         other               sick non-TB, 1,200    Kotei (S10)
+ (healthy /      abnormalities as    TB [27]. VinDr-       reports
+ sick non-TB /   well as from        CXR: TB plus          99.38% 3-class
+ TB)             healthy lungs?      other radiologist-    accuracy on
+                                     labeled findings      TBX11K [44]
+                                     [28]                  and Rahman
+                                                           (S9) 93.32% on
+                                                           another 3-
+                                                           class set [36].
+                                                           External
+                                                           testing of this
+                                                           task is rare (S8
+                                                           [34]; S26 [58])
+
+ C. TB type or   Active vs latent    TBX11K: 924           Too few latent     Out of scope
+ severity        TB; extent of       active, 212 latent,   cases for          (at most an
+                 disease             54 both [27]; no      stable             exploratory
+                                     public external       estimates, and     analysis)
+                                     set with the          no second
+                                     same labels           dataset to test
+                                                           on
+
+
+The 3-class task itself is not new: it has been done on TBX11K before [44]. What is open is
+whether such a model holds up on another country's data, and whether its explanations
+point at the TB lesions. Section 0.3 states it precisely.
+
+
+0.2 Named datasets
+The model is developed on TBX11K and tested, unchanged, on datasets from three other
+sources it never saw: VinDr-CXR for the full task, and Shenzhen and Montgomery as the
+TB-versus-normal second datasets.
+
+
+
+
+                                                                                         Page 3 of 66
+Role                Dataset                 Images        Labels used       Origin       Why this one
+
+Development         TBX11K official train   8,400         Healthy / sick    China        The only public set
+(train +            + val [27]              (6,600 +      non-TB / TB; TB                with all three
+validation)                                 1,800)        bounding boxes                 classes and
+                                                                                         radiologist-
+                                                                                         checked TB boxes
+
+Internal test       Our own held-out        about         Same              China        The official test set
+                    split of TBX11K train   1,260                                        (2,800) has hidden
+                    + val (about 15%),                                                   labels and is scored
+                    stratified, saved to                                                 only through the
+                    file                                                                 online challenge
+                                                                                         [27]
+
+External test 1 —   VinDr-CXR test set      3,000 (164    TB / other        Vietnam      The only other
+main task           [28]                    with TB)      finding / no                   public set with TB,
+                                                          finding; boxes                 other diseases and
+                                                                                         radiologist boxes,
+                                                                                         so the 3-class task
+                                                                                         and the
+                                                                                         explanations can
+                                                                                         both be tested
+                                                                                         externally
+
+External test 2     Shenzhen [23]           662 (336      TB / normal       China        Most-cited TB
+— second                                    TB, 326                         (Shenzhen)   benchmark; gives
+dataset                                     normal)                                      continuity with
+                                                                                         earlier work and
+                                                                                         the pilot
+
+External test 3     Montgomery [23]         138 (58 TB,   TB / normal       USA          A different country,
+— second                                    80 normal)                                   scanner and
+dataset                                                                                  population
+
+
+Rules for using them:
+
+   On Shenzhen and Montgomery only the TB-versus-normal part can be scored (AUC of
+   P(TB), sensitivity, specificity). 3-class metrics are reported only on TBX11K and VinDr-
+   CXR.
+   Before any test, run the duplicate check (Section 16) across datasets. Overlap
+   between TBX11K and Shenzhen is not reported in the TBX11K paper as far as we have
+   read, so it must be measured, and any shared image removed from the test side.
+   The TB Chest X-ray Database is not used as an external set, because it already
+   contains the NLM (Shenzhen and Montgomery) images.
+
+
+
+
+                                                                                                        Page 4 of 66
+    VinDr-CXR is distributed through PhysioNet under a data-use agreement, so access
+    must be requested early. Open question: how long approval takes. Fallback: the
+    Pakistan set [29] (TB vs normal) as an extra second dataset, with the 3-class external
+    test dropped and this stated as a limitation.
+
+
+0.3 Where the novelty comes from
+The novelty is not the task, the models or Grad-CAM, since each has been used before. It
+is a specific piece of evidence that none of the 26 reviewed studies provides: a TB-versus-
+other-disease classifier trained on public data, tested in another country with confidence
+intervals, with lung-region preprocessing as the controlled variable, and with its Grad-
+CAM maps scored against radiologist TB boxes both internally and externally.
+
+
+ Element                Already done by                    What is still missing (this
+                                                           project)
+
+ 3-class TB vs other    Internally on TBX11K by Kotei,     An external test of a model
+ disease                S10 [44]; on other sets by         trained on public 3-class data,
+                        Rahman, S9 [36]; at very large     with CIs
+                        scale on private data by Munjal,
+                        S26 [58]
+
+ Testing on another     Qin, S5 [4]; Chen, S8 [34];        These show drops (e.g. AUC
+ site                   Shuaibu, S24 [31]; Capellán-       0.903 to 0.682 in S25) but do not
+                        Martín, S25 [57]; Munjal, S26      test what causes them. This
+                        [58]                               project tests one candidate
+                                                           cause, image content outside
+                                                           the lungs, by controlled
+                                                           preprocessing
+
+ Lung-region            Segmentation in Rahman, S4         Its effect on external
+ preprocessing          [10]; lung crop plus CLAHE in      performance, isolated by an
+                        S25 [57]                           ablation with CIs (to confirm in
+                                                           the S25 full text that it does not
+                                                           already report this)
+
+
+
+
+                                                                                          Page 5 of 66
+ Element                Already done by                      What is still missing (this
+                                                             project)
+
+ Measured               Saliency scored against boxes        Grad-CAM of TB classifiers
+ explanations           for other chest findings by Arun     scored against TB boxes
+                        et al. [20]; TB box detection (not   (pointing game, energy inside
+                        classifier explanations)             the box) on TBX11K and,
+                        benchmarked on TBX11K [27];          externally, on VinDr-CXR; lung-
+                        Grad-CAM shown qualitatively         energy ratio on Shenzhen and
+                        in S25 and S26                       Montgomery
+
+
+The novelty claims, worded as they should appear in the thesis:
+
+ 1. C1. We did not find a study that measures how lung-region preprocessing changes
+    the cross-country performance of a TB-versus-other-disease classifier.
+ 2. C2. We did not find a study that scores Grad-CAM maps of a TB classifier against
+    radiologist TB boxes on an external dataset.
+ 3. C3 (resource, not a research gap). Released splits, code and a Streamlit demo so the
+    protocol can be repeated.
+
+How this was checked, and its limit. The claims rest on the 26 studies in Section 5 plus
+targeted searches; the review is structured but not a full systematic review. Before
+submission the searches are re-run (Week 4 of the plan), with these strings: "TBX11K
+external validation", "TBX11K VinDr", "tuberculosis Grad-CAM bounding box pointing
+game", "tuberculosis lung segmentation cross-dataset". If a paper already answers C1 or
+C2, that claim is narrowed, not defended.
+
+Not claimed: being the first to do anything; a new architecture; clinical readiness;
+performance comparable to commercial CAD products.
+
+
+0.4 The two suggested papers (S25, S26)
+Both papers are in SJR 2025 Q1 journals, and both support the round-2 design: each loses
+performance on outside data, and each shows Grad-CAM only as pictures. Figures below
+are from the published articles.
+
+
+                       S25 — Capellán-Martín et al.,         S26 — Munjal et al., 2025 [58]
+                       2025 [57]
+
+ Journal (SJR 2025)    Nature Communications (Q1)            npj Digital Medicine (Q1)
+
+
+
+
+                                                                                           Page 6 of 66
+                      S25 — Capellán-Martín et al.,          S26 — Munjal et al., 2025 [58]
+                      2025 [57]
+
+ Task                 Children: X-ray compatible with        Trained on 4 classes (no
+                      pulmonary TB vs not, using frontal     findings, non-TB findings, old
+                      and lateral views                      TB, active TB); used as a binary
+                                                             "suspicious vs no findings"
+                                                             screen
+
+ Data                 Pre-trained on 114,173 adult X-rays,   About 1.04 million X-rays in a
+                      then 918 pediatric X-rays from         temporal test, from population
+                      Mozambique, Spain and the USA          screening in the UAE
+
+ Model                pTBLightNet (multi-view)               AIRIS-TB (EfficientNet-V2-S)
+
+ Main result          AUC 0.903 internal; 0.682 on the       AUC 98.51%; false-negative rate
+                      external US set (n = 71)               1.57% vs 1.85% for radiologists;
+                                                             no missed TB after annotation
+                                                             correction
+
+ Outside data         Clear drop on the external set         Zero-shot tests on CheXpert,
+                                                             ChestIU, PadChest and TBX11K
+                                                             gave lower AUROC than in the
+                                                             UAE
+
+ Explainability       Grad-CAM, shown qualitatively          Grad-CAM, shown qualitatively
+
+ Main limit for our   Pediatric population; small            Private data; one country;
+ purpose              external set                           retrospective
+
+
+What they change in this project:
+
+   They support the task choice. S26 trains with non-TB findings and old TB as separate
+   classes because real screening negatives are not all healthy. This project therefore
+   reports specificity separately on healthy and on sick-non-TB images.
+   They strengthen the generalization gap (G2). Even Q1 studies with large training
+   sets lose performance on another site. They report the drop but do not test its cause,
+   which is the room left for C1.
+   They strengthen the explainability gap (G6). Neither paper measures where Grad-
+   CAM points, which is the room left for C2.
+
+
+
+
+                                                                                          Page 7 of 66
+    They add one preprocessing variant. S25 crops the lungs and mediastinum and then
+    applies CLAHE. Lung crop + CLAHE becomes a named variant in E3, so this choice is
+    tested rather than copied.
+    They set the scale honestly. This project cannot match a million images or multi-view
+    pediatric data. It is positioned as a controlled study on public data, and its AUCs are
+    not compared head-to-head with S25 or S26, because the tasks and populations
+    differ.
+
+
+0.5 Further papers: what to take, what to leave
+None of these changes the task, datasets or research questions. Two add a cheap check
+or stronger motivation; one is background only. All three are in SJR 2025 Q1 journals. Two
+more papers, found while checking them, matter more for this project than the three
+suggested ones.
+
+
+
+
+                                                                                      Page 8 of 66
+ID    Paper                        What it shows         Relevant    What this project
+                                                         here?       takes
+
+S27   Ong Ly et al., npj Digital   Across 13 datasets    Yes, as a   Add the pixel-
+      Medicine, 2024 [59]          (chest X-rays from    check       shuffle test to E4:
+                                   MIMIC-CXR,                        train the same
+                                   CheXpert, NIH and                 model on shuffled
+                                   a COVID set, plus                 TBX11K images and
+                                   CT, ECG, text and                 report P_Est next
+                                   audio), models                    to the real external
+                                   were                              AUC (RQ2). It
+                                   overestimated by                  costs one extra run
+                                   up to 20% on                      per backbone
+                                   average because
+                                   they learned
+                                   hidden acquisition
+                                   bias. A model
+                                   trained on pixel-
+                                   shuffled images
+                                   (spatial content
+                                   destroyed)
+                                   measures this bias;
+                                   P_Est = P_Source
+                                   − P_DABIS + 0.5
+                                   estimated external
+                                   accuracy to within
+                                   4% on average.
+                                   Code is public. No
+                                   TB data
+
+
+
+
+                                                                                     Page 9 of 66
+ID    Paper                     What it shows          Relevant     What this project
+                                                       here?        takes
+
+S28   Cooke et al.              A counterfactual       Yes, as      Cited in RQ1: it is
+      (RoentMod), npj Digital   editor adds a          motivation   direct evidence
+      Medicine, 2026 [60]       chosen finding to a                 that a model can
+                                real X-ray. Multi-                  react to other
+                                task and                            disease, which is
+                                foundation models                   what the sick-non-
+                                changed their                       TB negatives test.
+                                predictions for                     Counterfactual
+                                other findings                      editing itself is left
+                                when one was                        as future work,
+                                added, i.e. they                    because it
+                                used off-target                     depends on a
+                                pathology as a                      generative model
+                                shortcut; training                  outside this
+                                with edited images                  project's scope
+                                raised AUC by 3–
+                                19% internally and
+                                1–11% externally
+                                for 5 of 6 findings.
+                                Findings tested:
+                                cardiomegaly,
+                                edema, effusion,
+                                pneumonia, hernia,
+                                lung mass. TB not
+                                tested
+
+S29   Tiu et al. (CheXzero),    A model trained on     Background   Cited in Section 3.6
+      Nature Biomedical         X-rays and their       only         (foundation
+      Engineering, 2022 [61]    report text, with                   models). Optional
+                                no manual labels,                   extra baseline in E7
+                                classified findings                 if its weights can
+                                zero-shot at                        be obtained; not a
+                                radiologist level                   research question
+                                and generalized to
+                                CheXpert and
+                                PadChest. TB
+                                results are not
+                                reported in the
+                                article
+
+
+
+                                                                                     Page 10 of 66
+ ID    Paper                      What it shows        Relevant      What this project
+                                                       here?         takes
+
+ S30   Sathitratanacheewin et     A model trained on   Yes, strong   Evidence for RQ1
+       al., Heliyon, 2020 [62]    Shenzhen fell from   evidence      (other disease
+       (found while checking)     AUC 0.8502                         flagged as TB) and
+                                  (internal test) to                 Gap 2
+                                  0.7054 on ChestX-
+                                  ray8, and called
+                                  36.51% of that
+                                  set's abnormal X-
+                                  rays TB-related
+
+ S31   Bilal, medRxiv preprint,   Audits               Yes, must     Strong evidence
+       2026 [63] (found while     Montgomery,          read          for Gaps 1–2 and
+       checking; not peer         Shenzhen, the                      RQ1. It overlaps
+       reviewed)                  Rahman database,                   with this project's
+                                  TBX11K and a                       datasets, so read
+                                  Pakistani set: TB                  the full text in
+                                  and normal images                  Week 1 and check it
+                                  often come from                    does not already
+                                  different sources,                 answer C1 (lung
+                                  so the label is                    preprocessing and
+                                  partly predictable                 cross-country
+                                  from the source.                   performance)
+                                  AUROC fell from
+                                  0.97–1.00 within a
+                                  corpus to 0.883
+                                  leave-one-corpus-
+                                  out and 0.569 on
+                                  an unseen cohort;
+                                  healed-scar X-rays
+                                  were confidently
+                                  scored as TB
+
+
+What these papers do not change: they do not touch claim C2 (Grad-CAM scored against
+TB boxes), and none trains on TBX11K's sick-non-TB class and tests in another country.
+Pixel shuffling (S27) separates "learned the hospital" from "learned the disease", which
+makes the RQ2 result easier to interpret.
+
+
+
+
+                                                                                   Page 11 of 66
+0.6 What changed in the rest of this report
+
+ Section                                             Change
+
+ Title, Executive Summary                            Task, datasets and RQs restated for the round-2
+                                                     scope
+
+ 5.2, 5.4, 6.1                                       S25 and S26 added (SJR 2025 Q1, DOIs verified
+                                                     via Crossref). Table 5.3, the Section 10 chart and
+                                                     the "24 studies" counts in Sections 5–10 still
+                                                     cover S1–S24 only
+
+ 11                                                  Gaps 1, 2 and 6 updated with S25/S26 evidence
+                                                     and the new datasets
+
+ 12–15                                               Problem statement, objectives, RQs and
+                                                     hypotheses rewritten. Model comparison moved
+                                                     from RQ1 to the method
+
+ 16–19                                               TBX11K split, external sets, five preprocessing
+                                                     variants, box-based Grad-CAM metrics, new
+                                                     experiment numbers (E1–E7)
+
+ 21, 22                                              Round-2 row added to the mapping; references
+                                                     [57] and [58] added
+
+ What I should do next                               Plan rebuilt around the new task, starting with
+                                                     the VinDr-CXR access request
+
+ 0.5, 3.6, 5.2, 5.4, 11, 14, 16, 17, 21, 22 (round   S27–S31 analyzed and added (refs [59]–[63]);
+ 3)                                                  pixel-shuffle P_Est check in E4; evidence added
+                                                     to RQ1 and Gap 2
+
+
+Sections 1–4 and 7–9 are unchanged. Sections 7.2 and 7.3 still describe Shenzhen →
+Montgomery, which is now the pilot and a secondary external test, not the main design.
+
+
+1. Background Study
+
+1.1 What is tuberculosis?
+Tuberculosis (TB) is an infectious disease caused by the bacterium Mycobacterium
+tuberculosis. It most often affects the lungs (pulmonary TB) and spreads through the air
+when people with TB cough, sneeze or spit [2]. The World Health Organization (WHO)
+
+
+                                                                                                   Page 12 of 66
+estimates that about a quarter of the world's population has been infected with TB
+bacteria. Most infected people have no symptoms and are not contagious; about 5–10%
+eventually develop TB disease [2]. Typical symptoms are a prolonged cough (sometimes
+with blood), chest pain, weakness, weight loss, fever and night sweats. Symptoms can
+stay mild for months, so people may spread TB before they are diagnosed [2]. TB is both
+preventable and curable [2].
+
+
+1.2 Why TB is a major public-health problem
+TB remains one of the world's deadliest infectious diseases. According to the WHO Global
+Tuberculosis Report 2025, about 10.7 million people fell ill with TB in 2024 and more than
+1.2 million died [1]. Only 8.3 million (about 78%) were newly diagnosed and started on
+treatment, so roughly one in five people with TB was not diagnosed or not reported [1].
+The burden is concentrated: 30 high-burden countries account for 87% of cases, and
+eight countries account for two-thirds. Bangladesh is one of these eight, with about
+3.6% of the global total [1]. Drug-resistant TB is a further concern; treatment success for
+drug-resistant TB was 71%, compared with 88% for drug-susceptible TB [1].
+
+
+1.3 Why early detection matters
+Because TB spreads person to person and symptoms can be mild for months [2], every
+undiagnosed case can continue transmission in the community. The gap between
+estimated cases (10.7 million) and diagnosed cases (8.3 million) [1] is therefore not only a
+statistic: it represents people who are not yet treated and who may infect others. Finding
+these people earlier, especially in high-burden and low-resource settings, is the main
+motivation for screening tools such as chest radiography with computer-aided detection
+[3].
+
+
+1.4 How TB is diagnosed
+WHO recommends rapid diagnostic tests, such as molecular assays, as the initial test for
+anyone with signs or symptoms of TB; drug resistance is confirmed with rapid molecular
+tests or culture [2]. Older methods such as sputum smear microscopy are still used in
+many settings. These tests are bacteriological: they confirm TB, but they need a sputum
+sample, laboratory capacity and the person to reach a facility. Chest radiography is not a
+confirmatory test. It is used to screen and triage: to decide who should receive a
+confirmatory test [3]. This distinction matters for this project: a chest X-ray classifier
+should be framed as a screening or triage aid, not as a diagnostic replacement.
+
+
+
+
+                                                                                         Page 13 of 66
+2. TB Detection Using Chest X-Ray
+
+2.1 Why chest X-rays are used for TB screening
+Pulmonary TB often produces visible changes on a chest X-ray (CXR), such as opacities,
+cavities, nodules and pleural changes, frequently in the upper lung zones. CXR is fast,
+widely available and much cheaper than laboratory confirmation at scale. For these
+reasons, WHO's 2021 screening guideline lists chest radiography among its recommended
+TB screening tools, and lists computer-aided detection (CAD) software as a tool that can
+interpret digital CXRs, used in addition to or in place of human readers, for people aged 15
+years and older [3]. CAD is not yet validated or recommended for children under 15 [3].
+
+
+2.2 Challenges in manual CXR interpretation
+Reading CXRs for TB is difficult. TB findings overlap with other lung diseases, old healed
+TB can look like active disease, and early or mild disease can be subtle. Reader skill also
+varies. In a large Bangladeshi cohort, Qin et al. found that five commercial AI products all
+significantly outperformed a group of three registered radiologists in triaging TB against
+an Xpert reference standard [4]. In Vietnam, Codlin et al. found that six of twelve CAD
+products performed on par with an expert reader, and only three performed significantly
+better than an intermediate reader [5]. Many high-burden countries also lack enough
+radiologists, which is one reason WHO accepts CAD as a reader [3].
+
+
+2.3 What real-world evaluations show
+The strongest evidence comes from independent evaluations of commercial CAD
+products on large, unseen populations, not from academic models. Two findings matter
+for this project:
+
+    Performance is high but not uniform. In Dhaka (23,954 people aged 15 or older), AUCs
+    ranged from 0.849 to 0.908 across five products, and only two met the WHO target
+    product profile for triage (≥90% sensitivity and ≥70% specificity) [4].
+    Performance depends on the population and the equipment. Products performed
+    worse in people over 60 and in people with a history of TB [4], [5]; Codlin et al. also
+    found that the radiography equipment affected performance for some products [5].
+
+These are exactly the conditions under which an academic model trained on one small
+public dataset is most likely to fail, which motivates the generalization focus of this
+project (Section 11).
+
+
+
+
+                                                                                       Page 14 of 66
+3. Machine Learning and Deep Learning Approaches
+
+3.1 Classical machine learning
+Early CAD systems for TB used handcrafted features and a classical classifier. Jaeger et
+al. segmented the lungs with a graph-cut method, extracted texture and shape features
+from the lung region, and classified images as normal or abnormal. They reported an AUC
+of 0.87 on the Montgomery set and 0.90 on the Shenzhen set [6]. More recent work still
+uses descriptors such as HOG and LBP with SVM, Random Forest and XGBoost [51].
+Handcrafted methods are fast and interpretable, but the features are designed by hand
+and usually capture less than a deep network learns.
+
+
+3.2 Deep learning and CNNs
+A convolutional neural network (CNN) learns its own features from pixels. Convolution
+layers share weights across the image, so the same pattern detector (an edge, a texture,
+an opacity) is applied everywhere. This makes CNNs efficient for images and is the main
+reason they dominate medical image classification. Grad-CAM-style explanations are also
+easy to compute for CNNs (Section 4).
+
+
+3.3 Transfer learning
+TB datasets are small (hundreds to a few thousand images), which is far too few to train a
+large CNN from scratch. Transfer learning starts from a network pretrained on a large
+dataset (usually ImageNet) and fine-tunes it on CXRs. Lakhani and Sundaram showed
+early that pretrained CNNs could classify TB on CXRs with high AUC [7]. Rahman et al.
+compared nine pretrained CNNs on 7,000 images and found that classifying segmented
+lungs worked better than whole images [10]. Rajaraman and Antani went one step further:
+they first trained models on large public CXR collections ("modality-specific" pretraining)
+before fine-tuning on Shenzhen, and evaluated with patient-level 5-fold cross-validation
+[9].
+
+
+
+
+                                                                                     Page 15 of 66
+3.4 Common architectures
+
+ Architecture        Key idea                  Size                 Typical role in TB
+                                                                    studies
+
+ ResNet [11]         Residual (skip)           ResNet18 ~11M,       Standard baseline in
+                     connections make          ResNet50 ~25M        almost every
+                     very deep networks        parameters           comparison
+                     trainable
+
+ DenseNet [12]       Each layer receives all   DenseNet121 ~8M      Popular for CXR;
+                     earlier feature maps;     parameters           backbone of many
+                     efficient feature reuse                        CXR models
+
+ EfficientNet [13]   Scales depth, width       B0 ~5M parameters    Strong accuracy per
+                     and resolution                                 parameter
+                     together
+
+ MobileNetV3         Designed for phones       ~5M parameters       Lightweight
+ [14]                and edge devices                               deployment
+
+ Vision              Splits the image into     ViT-B/16 ~86M        Increasingly common
+ Transformer         patches and uses self-    parameters           since 2024 [43]–[45]
+ (ViT) [15]          attention across them
+
+
+Parameter counts are approximate, from the standard torchvision implementations.
+
+
+3.5 Hybrid and ensemble approaches
+Three families of combined models appear often in recent TB work:
+
+   Hybrid architectures join a CNN and a transformer, for example CoAtNet [46],
+   GhostNet with MobileViT [47], or DeiT with a small ResNet [44].
+   DL + ML hybrids use a CNN as a feature extractor and a classical classifier on top,
+   such as DenseNet201 features with XGBoost [48], several CNN backbones with SVM
+   or XGBoost [49], or a fine-tuned ResNet-18 with PCA and tree models [50].
+   Ensembles average or stack the outputs of several models; they reduce variance and
+   often improve robustness [9], [33].
+
+
+
+
+                                                                                         Page 16 of 66
+3.6 Foundation models
+The newest direction is chest X-ray foundation models, pretrained without labels on very
+large CXR collections and then adapted with little labeled data. CheXFound, pretrained on
+about 987,000 CXRs from 12 sources, reported better out-of-distribution performance
+and label efficiency [53]. These are promising for small TB datasets but are not yet
+common in TB-specific studies.
+
+Vision-language models trained on X-rays and their report text can classify findings
+without any labeled training images. CheXzero reached radiologist-level performance
+zero-shot and generalized to external datasets, although TB was not reported [61].
+
+
+
+4. Explainable AI in TB Detection
+
+4.1 Why explainability matters
+A model can reach high accuracy for the wrong reason. DeGrave et al. showed that
+published COVID-19 CXR classifiers relied on shortcuts (confounding factors such as text
+markers, image borders and patient position) rather than lung pathology, and that the
+problem comes from how training data are collected, which is the same way most TB
+datasets are assembled [21]. They concluded that explainable AI should be seen as a
+prerequisite to clinical deployment [21]. For a TB screening tool, explanations help a
+clinician check where the model looked, help the researcher detect shortcut learning, and
+support trust.
+
+
+4.2 Methods used in TB studies
+
+ Method       How it works                Strength                  Limitation
+
+ Grad-CAM     Weights the last            Simple, model-specific,   Low resolution; CNNs
+ [16]         convolutional feature       widely used in TB         only, unless adapted
+              maps by the gradient of     papers [31], [43]
+              the class score, giving a
+              coarse heatmap
+
+ Grad-        Uses higher-order           Better when several       Same resolution limits
+ CAM++        gradient terms to weight    regions matter
+ [17]         feature maps
+
+
+
+
+                                                                                      Page 17 of 66
+ Method        How it works                Strength                  Limitation
+
+ Score-        Weights maps by the         No gradients needed       Slower; used in [36]
+ CAM           change in score when
+               each map masks the
+               input
+
+ LIME [18]     Fits a simple local model   Model-agnostic            Unstable; depends on
+               on perturbed copies of                                superpixel settings;
+               one image (superpixels)                               used in [46]
+
+ SHAP [19]     Assigns each feature a      Solid theory; ideal for   Slow on raw pixels;
+               contribution based on       handcrafted or tabular    best for the ML part of
+               Shapley values              features                  a pipeline
+
+
+
+4.3 Limits of heatmaps
+Heatmaps are explanations of the model, not ground truth about the disease. Arun et al.
+tested eight saliency methods on large radiology datasets: all eight failed at least one of
+their trustworthiness criteria, several did not change when model weights were
+randomized, and all localized abnormalities worse than dedicated detection or
+segmentation networks [20]. In most recent TB papers, Grad-CAM is shown as a few
+example images without any quantitative check (Section 10). This is the basis of the
+explainability gap in Section 11.
+
+
+5. Related Work
+
+5.1 Literature search strategy
+Sources. Papers were found with the Consensus academic search engine, which indexes
+Semantic Scholar, OpenAlex and PubMed, followed by web searches for datasets and
+WHO documents. Every DOI, author list, venue, volume and page was then checked
+against Crossref (and PubMed for one paper whose DOI is not registered there). Journal
+quartiles were checked one by one on SCImago Journal Rank (SJR 2025).
+
+Queries (2024–2026 filter for the first five). "deep learning tuberculosis detection chest
+X-ray explainable AI Grad-CAM"; "vision transformer tuberculosis chest X-ray
+classification lung segmentation"; "tuberculosis chest X-ray deep learning external
+validation cross-dataset generalization shortcut learning"; "hybrid deep features machine
+
+
+
+
+                                                                                       Page 18 of 66
+learning classifier SVM XGBoost tuberculosis chest X-ray"; "lung segmentation improves
+generalization chest X-ray classification tuberculosis"; plus targeted look-ups of
+foundational papers [6]–[10] and real-world CAD evaluations [4], [5].
+
+Inclusion criteria. Peer-reviewed (one preprint kept and labeled, because it uses the
+same datasets as this project); pulmonary TB on adult CXR; classification, triage or a
+directly related task; reports a quantitative result. Exclusion: CT-only, pediatric-only, or
+papers where TB is a minor class with no TB-specific analysis.
+
+Result. About 60 records were screened on title and abstract; 24 studies were included
+(Table 5.2): 6 foundational or real-world evaluations (2014–2021) and 18 recent studies
+(2024–2026). 18 of the 24 are in SJR Q1 journals, 1 in Q2, 2 in Q3, and 3 are conference
+papers or preprints.
+
+Five further studies were read for context but not included in Table 5.2: lung-disease
+classification with ROI segmentation and bone suppression [39], a segmentation + Swin
+Transformer TB classifier with no named dataset [40], semi-supervised multi-disease
+classification [52], and two TB lesion-segmentation studies [54], [55].
+
+Limitation of this review (important). Data extraction in Tables 5.3–5.4 is based on each
+paper's abstract and metadata, not the full text. Cells marked "Not stated in abstract" do
+not mean the paper lacks that information; they must be checked in the full text before
+the review is finalized (see "What I should do next"). No result has been estimated or filled
+in by guesswork.
+
+
+5.2 Included studies
+
+ID     Study                     Year   Venue                SJR        DOI
+                                                             2025
+                                                             quartile
+
+S1     S. Jaeger et al. [6]      2014   IEEE Trans.          Q1         10.1109/TMI.2013.2284099
+                                        Medical Imaging
+
+S2     F. Pasa et al. [8]        2019   Scientific Reports   Q1         10.1038/s41598-019-42557-4
+
+S3     S. Rajaraman, S. K.       2020   IEEE Access          Q1         10.1109/ACCESS.2020.2971257
+       Antani [9]
+
+S4     T. Rahman et al. [10]     2020   IEEE Access          Q1         10.1109/ACCESS.2020.3031384
+
+S5     Z. Z. Qin et al. [4]      2021   The Lancet Digital   Q1         10.1016/S2589-7500(21)00116-3
+                                        Health
+
+S6     A. J. Codlin et al. [5]   2021   Scientific Reports   Q1         10.1038/s41598-021-03265-0
+
+
+
+
+                                                                                                        Page 19 of 66
+ID    Study                      Year   Venue                SJR        DOI
+                                                             2025
+                                                             quartile
+
+S7    C.-H. Wang et al. [32]     2024   J. Imaging           Q1         10.1007/s10278-023-00952-4
+                                        Informatics in
+                                        Medicine
+
+S8    C.-F. Chen et al. [34]     2024   Scientific Reports   Q1         10.1038/s41598-024-65703-z
+
+S9    T. Rahman et al. [36]      2024   Cognitive            Q1         10.1007/s12559-024-10259-3
+                                        Computation
+
+S10   E. Kotei, R.               2024   IEEE Access          Q1         10.1109/ACCESS.2024.3428446
+      Thirunavukarasu [44]
+
+S11   S. U. Amin et al. [51]     2024   Biomedical Signal    Q1         10.1016/j.bspc.2023.105408
+                                        Processing and
+                                        Control
+
+S12   K. Boyina et al. [48]      2024   INOCON               Not        10.1109/INOCON60754.2024.10511723
+                                        (conference)         ranked
+
+S13   E. Mahamud et al.          2024   Decision             Q1         10.1016/j.dajour.2024.100499
+      [42]                              Analytics Journal
+
+S14   L. Eisentraut et al.       2025   IEEE Access          Q1         10.1109/ACCESS.2025.3544923
+      [41]
+
+S15   K. Vanitha et al. [43]     2025   BMC Medical          Q1         10.1186/s12880-025-01630-3
+                                        Imaging
+
+S16   G. Siddharth et al.        2025   BMC Medical          Q1         10.1186/s12880-025-01901-z
+      [46]                              Imaging
+
+S17   M. Irhamsyah et al.        2025   IEEE Access          Q1         10.1109/ACCESS.2025.3634678
+      [38]
+
+S18   M. Owda et al. [47]        2025   Diagnostics          Q2         10.3390/diagnostics15243216
+
+S19   K. Kantipudi et al. [37]   2025   SPIE Medical         Not        10.1117/12.3047222
+                                        Imaging              ranked
+                                        (conference)
+
+S20   K. P. Karule et al. [35]   2025   Indian J.            Q3         10.1016/j.ijtb.2025.11.015
+                                        Tuberculosis
+
+S21   A. García Seco de          2026   Scientific Reports   Q1         10.1038/s41598-025-30792-x
+      Herrera, E. Yagis et al.
+      [33]
+
+S22   V. Lokunde et al. [45]     2026   Scientific Reports   Q1         10.1038/s41598-026-37109-6
+
+S23   A. S. M. Nabil et al.      2026   Polish J.            Q3         10.5114/pjr/213688
+      [49]                              Radiology
+
+
+
+
+                                                                                                       Page 20 of 66
+ID     Study                          Year     Venue                      SJR            DOI
+                                                                          2025
+                                                                          quartile
+
+S24    I. I. Shuaibu et al. [31]      2026     medRxiv                    Not            10.64898/2026.01.17.26344327
+                                               (preprint, not             ranked
+                                               peer reviewed)
+
+S25    D. Capellán-Martín et          2025     Nature                     Q1             10.1038/s41467-025-64391-1
+       al. [57]                                Communications
+
+S26    P. Munjal et al. [58]          2025     npj Digital                Q1             10.1038/s41746-025-01832-7
+                                               Medicine
+
+S27    C. Ong Ly et al. [59]          2024     npj Digital                Q1             10.1038/s41746-024-01118-4
+                                               Medicine
+
+S28    L. H. Cooke et al. [60]        2026     npj Digital                Q1             10.1038/s41746-026-02497-6
+                                               Medicine
+
+S29    E. Tiu et al. [61]             2022     Nature                     Q1             10.1038/s41551-022-00936-9
+                                               Biomedical
+                                               Engineering
+
+S30    S.                             2020     Heliyon                    Q1             10.1016/j.heliyon.2020.e04614
+       Sathitratanacheewin
+       et al. [62]
+
+S31    A. Bilal [63]                  2026     medRxiv                    Not            10.64898/2026.08.14.26360390
+                                               (preprint, not             ranked
+                                               peer reviewed)
+
+
+Quartile = the journal's best quartile across its subject categories (SJR 2025, checked 7–8
+Oct 2026). A journal can rank differently in different categories.
+
+
+5.3 Data extraction
+"Not stated" = not stated in the abstract; check the full text.
+
+ID     Dataset(s    Size       Task       Preproce   Augmen   Features      Model         Transfer   XAI    Metrics      Main
+       )                                  ssing      tation                               learning                       results
+
+S1     Montgom      138; 662   Normal     Graph-     Not      Handcraf      Binary        No         No     AUC,         AUC 0.87
+       ery (USA);              vs         cut lung   stated   ted           classifier                      accuracy     (acc.
+       Shenzhen                abnormal   segmenta            texture +                                                  78.3%)
+       (China)                 (TB)       tion                shape                                                      Montgom
+                                                                                                                         ery; AUC
+                                                                                                                         0.90 (acc.
+                                                                                                                         84%)
+                                                                                                                         Shenzhen
+
+
+
+
+                                                                                                                           Page 21 of 66
+ID   Dataset(s     Size       Task        Preproce    Augmen     Features   Model         Transfer    XAI          Metrics       Main
+     )                                    ssing       tation                              learning                               results
+
+S2   Not           Not        TB vs       Not         Not        Learned    Small         No          Saliency     Not           Faster and
+     stated        stated     normal      stated      stated     (CNN)      custom                    maps,        stated        smaller
+                                                                            CNN                       Grad-                      than
+                                                                                                      CAM                        earlier
+                                                                                                                                 models
+                                                                                                                                 while
+                                                                                                                                 preservin
+                                                                                                                                 g
+                                                                                                                                 accuracy
+                                                                                                                                 (no
+                                                                                                                                 figures in
+                                                                                                                                 abstract)
+
+S3   Pretrainin    26,684;    TB vs       Not         Not        Learned    Custom +      Yes,        Not          Accuracy,     Ensemble
+     g: RSNA,      5,856;     normal      stated      stated     (CNN)      pretrained    CXR-        stated       AUC, 95%      accuracy
+     pediatric     4,104;                                                   CNNs;         specific                 CI;           0.941,
+     pneumoni      662                                                      stacked       pretraini                patient-      AUC 0.995
+     a, Indiana;                                                            ensemble      ng                       level 5-      (95% CI
+     fine-                                                                                                         fold CV       0.945–
+     tuning:                                                                                                                     1.00)
+     Shenzhen
+
+S4   Several       3,500 TB   TB vs       Pre-        Yes        Learned    9 CNNs        Yes         Visualizat   Accuracy,     Whole
+     public        + 3,500    normal      processin              (CNN)      incl.                     ion of       precision,    image:
+     sets          normal                 g; U-Net                          ResNet,                   learned      sensitivity   CheXNet
+     combined                             lung                              DenseNet                  regions      , F1,         96.47%
+                                          segmenta                          201,                                   specificity   acc.;
+                                          tion                              CheXNet,                                             segmente
+                                                                            MobileNet                                            d lungs:
+                                                                                                                                 DenseNet
+                                                                                                                                 201 98.6%
+                                                                                                                                 acc.
+
+S5   3             23,954     TB triage   Not         Not        Commer     5             Not         No           AUC,          AUC
+     screening     people     (Xpert      applicabl   applicab   cial       commerci      applicabl                sensitivity   0.849–
+     centres,                 reference   e           le         products   al CAD        e                        ,             0.908; all
+     Dhaka,                   )                                             products                               specificity   beat
+     Banglades                                                              vs 3                                   , Xpert       radiologist
+     h                                                                      radiologist                            tests         s; 2 met
+                                                                            s                                      saved         WHO
+                                                                                                                                 triage
+                                                                                                                                 target
+
+S6   Test          Not        TB (Xpert   Not         Not        Commer     12            Not         No           Performan     6 on par
+     library,      stated     reference   applicabl   applicab   cial       commerci      applicabl                ce at         with
+     Vietnam                  )           e           le         products   al CAD        e                        reader-       expert
+                                                                            products                               matched       reader;
+                                                                            vs 2                                   sensitivity   lower in
+                                                                            human                                                people
+                                                                            readers                                              with past
+                                                                                                                                 TB;
+                                                                                                                                 equipmen
+                                                                                                                                 t affected
+                                                                                                                                 some
+                                                                                                                                 products
+
+S7   Hospital      3,498;     Pulmonar    Not         Not        Learned    EfficientN    Yes         Not          AUC with      AUC 0.878
+     set           112,120;   y TB        stated      stated     (CNN)      etV2,                     stated       95% CI        temporal
+     (Taiwan) +    138; 662                                                 semi-                                                test; 0.838
+     ChestX-                                                                supervise                                            Montgom
+     ray14                                                                  d                                                    ery; 0.806
+     pseudo-                                                                                                                     Shenzhen
+     labels;
+     external
+     Montgom
+     ery,
+     Shenzhen
+
+
+
+
+                                                                                                                                   Page 22 of 66
+ID    Dataset(s    Size      Task        Preproce    Augmen   Features   Model        Transfer   XAI       Metrics       Main
+      )                                  ssing       tation                           learning                           results
+
+S8    Training     4,154 +   TB vs       Not         Not      Learned    Google       Yes        Not       AUC           External
+      sets + 250   1,777;    normal;     stated      stated   (CNN)      Teachable    (tool)     stated                  AUC 0.951
+      local        250       abnormal                                    Machine;                                        and 0.975;
+      external               vs normal                                   compared                                        0.828
+      CXRs                                                               with 5                                          when
+                                                                         pulmonolo                                       other
+                                                                         gists                                           abnormal
+                                                                                                                         CXRs
+                                                                                                                         were
+                                                                                                                         added
+
+S9    Large        40,000;   TB / non-   Not         Not      Learned    Deep         Not        Score-    Accuracy      93.32%
+      multi-       3,037     TB /        stated      stated   (CNN) +    learning     stated     CAM                     (3-class);
+      source                 healthy;                         stacking   framewor                                        87.48%
+      set; drug-             drug                             ML         k+                                              (DR vs DS
+      resistant              resistanc                                   stacking                                        TB)
+      TB set                 e
+
+S10   TBX11K       Not       Healthy /   Not         Not      Learned    DeiT +       Not        CAM       Accuracy,     99.38%
+                   stated    sick non-   stated      stated              ResNet-16    stated     heatmap   sensitivity   acc.; 6.9M
+                             TB / TB                                     hybrid                  s         ,             parameter
+                                                                                                           specificity   s; 4.79 ms
+                                                                                                           ,             per image
+                                                                                                           precision,
+                                                                                                           size,
+                                                                                                           speed
+
+S11   Not          Not       COVID-19    Grayscale   Not      HOG +      RF, SVM,     No         No        Accuracy      98%
+      named        stated    / TB /      , resize    stated   LBP        XGBoost,                                        accuracy
+                             pneumon                                     DT, NB,
+                             ia                                          AdaBoost,
+                                                                         KNN, LR,
+                                                                         ensemble
+
+S12   TB CXR       Not       TB vs       Not         Not      DenseN     XGBoost      Yes        Not       Accuracy,     F1 99.83%
+      Database;    stated    normal      stated      stated   et201      (other                  stated    precision,    (TB CXR
+      Shenzhen                                                deep       CNNs                              sensitivity   Database)
+                                                              features   compared                          ,             vs 80%
+                                                                         )                                 specificity   (Shenzhe
+                                                                                                           , F1          n)
+
+S13   Not          Not       COVID-19    Denoisin    Yes      Learned    DenseNet     Yes        SHAP,     Accuracy,     99.2%
+      named        stated    /           g                    (CNN)      201 vs                  LIME,     precision,    accuracy
+                             pneumon     autoenco                        EfficientN              Grad-     recall        with
+                             ia / TB     der,                            etB0,                   CAM,                    augmenta
+                                         CLAHE,                          Inception               Grad-                   tion;
+                                         gamma                           V3, LeNet               CAM++                   ablation
+                                                                                                                         study
+
+S14   Not          7,000     TB vs       Gaussian    Not      Learned    ResNet50     Not        Not       Accuracy,     99.2% vs
+      named                  normal      filter      stated   (CNN)                   stated     stated    stratified    97.7%
+                                                                                                           5-fold CV     without
+                                                                                                                         the filter
+
+S15   Not          Not       TB vs       None        Not      Learned    ViT with     Not        Grad-     Accuracy,     Test
+      named        stated    normal      (raw        stated              Conv2D       stated     CAM       recall, F1    accuracy
+                                         pixels)                         stem                                            0.98, recall
+                                                                                                                         0.97, F1
+                                                                                                                         0.98
+
+S16   IN-CXR       Not       Normal      Not         Not      Learned    CoAtNet      Yes        LIME      Accuracy,     86.39%
+      (ICMR-       stated    vs          stated      stated              (CNN +       (ImageN              ROC-AUC       accuracy;
+      NIRT,                  abnormal                                    ViT)         et)                                AUC 0.938
+      India)
+
+
+
+
+                                                                                                                           Page 23 of 66
+ID    Dataset(s    Size     Task         Preproce    Augmen    Features   Model          Transfer   XAI         Metrics       Main
+      )                                  ssing       tation                              learning                             results
+
+S17   Annotate     1,304    Secondar     CLAHE;      Not       Learned    ViT-L/16       Not        ROI         Accuracy,     97.04%
+      d set        (test    y TB vs      Attention   stated                              stated     segment     sensitivity   acc.;
+                   260)     normal       U-Net                                                      ation       ,             sensitivity
+                                         upper-                                                                 specificity   97.96%;
+                                         lung ROI                                                               , precision   specificity
+                                                                                                                              96.92%
+
+S18   2 public     Not      TB vs        Not         Not       Learned    GhostNet       Not        Not         Accuracy,     99.52%
+      sets         stated   normal       stated      stated               +              stated     stated      parameter     and
+                                                                          MobileViT                             s, FLOPs      99.17%
+                                                                          feature                                             acc.;
+                                                                          fusion                                              7.73M
+                                                                                                                              parameter
+                                                                                                                              s
+
+S19   TB-Portals   6,328    TB lesion    Not         Not       Learned    nnU-Net,       Not        Lesion      Segmenta      Segmenta
+      SIFT         CXRs     segment      stated      stated               YOLOv8-        stated     masks       tion,         tion-
+                            ation +                                       seg vs                                classificat   based
+                            classifica                                    DenseNet                              ion and       approach
+                            tion                                          121                                   detection     generalize
+                                                                                                                metrics; 5-   d better
+                                                                                                                fold CV       than
+                                                                                                                              DenseNet
+                                                                                                                              121
+                                                                                                                              classifiers
+
+S20   TB Chest     Not      TB vs        Extensive   Yes       Learned    ResNet50       Yes        Not         Accuracy,     93.5%
+      X-ray        stated   normal       pre-                  (CNN)      + domain-                 stated      AUC, F1,      acc.; AUC
+      dataset                            processin                        adversaria                            sensitivity   0.972
+                                         g                                l training +                          ,
+                                                                          label                                 specificity
+                                                                          smoothin
+                                                                          g
+
+S21   2 public +   Not      Active TB    Not         Not       Learned    Conv.          Not        Radiologi   Sensitivit    Shenzhen
+      1 private    stated   vs normal    stated      stated               autoenco       stated     st review   y,            sensitivity
+                                                                          der +                     of          specificity   99%,
+                                                                          multi-                    predictio   , AUC         specificity
+                                                                          scale CNN                 ns                        94%; AUC
+                                                                          ensemble                                            0.98
+
+S22   TB CXR +     Not      TB and       CLAHE       Token     Learned    ViT with       Not        Grad-       Accuracy,     Val.
+      Pulmonar     stated   lung                     droppin              class-         stated     CAM         F1, AUC       accuracy
+      y CXR                 disease                  g                    attention                                           97.78%; F1
+      sets                                                                pooling                                             0.94; AUC
+                                                                                                                              0.99
+                                                                                                                              (image-
+                                                                                                                              level split,
+                                                                                                                              stated by
+                                                                                                                              authors)
+
+S23   3 public     2,391    TB vs        Pre-        Not       CNN        DenseNet       Yes        Not         Accuracy,     99.91%
+      sets                  normal       processe    stated    deep       /ResNet/V                 stated      recall,       acc.
+                                         d (not                features   GG                                    precision,    (ResNet15
+                                         detailed)                        features                              F1, AUC       2 + SVM)
+                                                                          → SVM,
+                                                                          XGBoost,
+                                                                          LR,
+                                                                          custom
+                                                                          head
+
+
+
+
+                                                                                                                                Page 24 of 66
+ID    Dataset(s    Size        Task     Preproce    Augmen     Features   Model      Transfer   XAI     Metrics       Main
+      )                                 ssing       tation                           learning                         results
+
+S24   Shenzhen     662; 138;   TB vs    Not         No         Learned    DenseNet   Yes        Grad-   AUC,          Internal
+      (train);     155         normal   stated      horizont   (CNN)      121                   CAM     accuracy,     AUC
+      Montgom                                       al flips                                            sensitivity   0.889;
+      ery, India                                                                                        ,             Montgom
+      TB-only                                                                                           specificity   ery
+      (external)                                                                                                      sensitivity
+                                                                                                                      94.8%,
+                                                                                                                      specificity
+                                                                                                                      43.7%;
+                                                                                                                      India
+                                                                                                                      sensitivity
+                                                                                                                      52.3%
+
+
+
+
+5.4 Contribution, limitation and gap per study
+
+ ID    Main contribution                           Main limitation                         Gap it leaves
+
+ S1    First complete CAD                          Handcrafted features;                   Learned features; larger,
+       pipeline on the two NLM                     small data                              multi-site data
+       sets; compared with
+       radiologists
+
+ S2    Small, fast CNN; discusses                  Abstract reports no                     Quantitative check of
+       saliency and Grad-CAM                       figures; single-domain                  explanations
+       from a radiological view
+
+ S3    CXR-specific pretraining +                  Shenzhen only for TB                    External test on another
+       ensembles; patient-level                                                            TB site
+       CV with CIs
+
+ S4    9-CNN comparison;                           Merged sources; no                      Whether the
+       showed lung segmentation                    external test                           segmentation gain holds
+       helps                                                                               on new hospitals
+
+ S5    Largest independent                         Commercial products                     Open models evaluated
+       evaluation (23,954 people,                  only; not reproducible                  the same way
+       Bangladesh)                                 models
+
+ S6    12 products vs human                        Commercial products                     Effect of equipment and
+       readers                                     only                                    TB history on open
+                                                                                           models
+
+ S7    Temporal and external                       Private training data                   Public, reproducible
+       tests with CIs; pseudo-                                                             external benchmark
+       labeling
+
+
+
+
+                                                                                                                        Page 25 of 66
+ID    Main contribution             Main limitation               Gap it leaves
+
+S8    External set; comparison      Small external set; simple    Including other diseases
+      with pulmonologists;          tool                          as negatives
+      shows drop with other
+      diseases
+
+S9    Very large 3-class set;       Mostly accuracy reported      Calibrated, external,
+      drug-resistance task                                        multi-metric evaluation
+
+S10   Light hybrid with sick-but-   Single dataset                Cross-dataset test
+      not-TB class
+
+S11   Strong handcrafted + ML       Single source, multi-         TB-specific external test
+      ensemble baseline             disease
+
+S12   Shows a large gap             Conference paper;             Training on one, testing on
+      between two datasets (F1      datasets evaluated            the other
+      99.83% vs 80%)                separately
+
+S13   Compares four XAI             Qualitative XAI; no           Quantitative XAI
+      methods; ablation             external test                 evaluation
+
+S14   Preprocessing (Gaussian)      One merged dataset            External test of the
+      matters more than                                           preprocessing effect
+      architecture
+
+S15   Highly cited ViT + Grad-      Single dataset; qualitative   Generalization and
+      CAM TB study                  XAI                           quantitative XAI
+
+S16   South Asian (India) dataset   Normal vs abnormal labels     TB-specific labels in
+      with realistic results                                      South Asia
+
+S17   Upper-lung ROI focus          Very large model (1.12 GB)    Light models; external
+      before ViT                                                  test
+
+S18   Lightweight fusion model      No external test              Deployment evidence
+
+S19   Lesion-level dataset;         Pseudo-label masks            Lung or lesion focus in
+      generalization test                                         classifiers
+
+S20   Domain-adversarial            One dataset                   Testing domain
+      training for domain shift                                   adaptation across real
+                                                                  sites
+
+
+
+
+                                                                                          Page 26 of 66
+ID    Main contribution              Main limitation              Gap it leaves
+
+S21   Public + private data;         Private set not shared       Reproducible external
+      radiologist review                                          benchmark
+
+S22   Transparent about image-       Results may be               Patient-level, external
+      level split                    overestimated (authors)      evaluation
+
+S23   Broad DL + ML hybrid           Split level unclear; near-   Leakage-safe evaluation
+      comparison                     perfect scores               of hybrids
+
+S24   Same datasets as this          Preprint; no CIs             CIs, preprocessing fixes,
+      project; external tests                                     XAI check
+      show failure modes
+
+S25   Multi-view (frontal +          Small pediatric external     Cause of the external
+      lateral) pediatric TB model    set (n = 71) with a large    drop; measured
+      with adult pre-training,       drop; Grad-CAM only          explanations
+      tested on another country      qualitative
+
+S26   Population-scale TB            Private single-country       Reproducible test of TB
+      screening study (about 1       data; lower AUROC on         vs other disease on public
+      million X-rays) trained with   public sets zero-shot;       data across countries;
+      non-TB-finding and old-TB      Grad-CAM only                measured explanations
+      classes                        qualitative
+
+S27   Pixel-shuffle test that        No TB data; estimate is      TB-specific test of how
+      measures hidden                approximate (within 4%       much acquisition bias
+      acquisition bias and           on average)                  explains the external drop
+      estimates external
+      accuracy without external
+      data
+
+S28   Counterfactual edits           TB not tested; needs a       Whether TB classifiers
+      reveal and reduce off-         generative model             react to other lung
+      target-pathology                                            disease
+      shortcuts in X-ray models
+
+S29   Zero-shot chest X-ray          TB not reported              TB performance of zero-
+      classification from report                                  shot models across
+      text, radiologist-level                                     countries
+
+
+
+
+                                                                                          Page 27 of 66
+ ID       Main contribution                          Main limitation                           Gap it leaves
+
+ S30      Early TB study showing a                   Single model; trained on                  Whether training with
+          large drop on another                      TB vs normal only                         other-disease negatives
+          population and over-calling                                                          reduces over-calling
+          of abnormal images as TB
+
+ S31      Audit of acquisition                       Preprint; analysis mainly                 Effect of lung
+          confounding across five                    with probes on frozen                     preprocessing and other-
+          open TB corpora, including                 image embeddings                          disease negatives on that
+          TBX11K, Shenzhen and                                                                 confounding
+          Montgomery
+
+
+
+
+6. Related Work Comparison
+
+6.1 Comparison table
+Only figures stated in the abstracts are shown; "—" means the abstract does not report
+that metric. Results from different datasets and split methods are not directly
+comparable.
+
+Study     Year   Dataset   Size       Prepro    Model      Transfe   XAI   Evaluati   Accura    F1       AUC      Externa   Main
+                                      cessing              r               on         cy                          l test    limitati
+                                                           learnin                                                          on
+                                                           g
+
+S1 [6]    2014   Montg     138; 662   Lung      Handcr     No        No    Per        78.3%;    —        0.87;    No        Handcr
+                 omery;               segme     afted +                    dataset    84%                0.90               afted
+                 Shenzh               ntation   classifi                                                                    feature
+                 en                             er                                                                          s
+
+S3 [9]    2020   Shenzh    662        —         CNN        Yes       —     Patient-   94.1%     —        0.995    No        One TB
+                 en (+                          ensem                      level 5-                                         site
+                 CXR                            ble                        fold CV,
+                 pretrai                                                   95% CI
+                 ning)
+
+S4 [10]   2020   Merge     7,000      U-Net     Dense      Yes       Yes   Hold-      98.6%     98.56%   —        No        Merge
+                 d                    lung      Net201                     out                                              d
+                 public               segme                                                                                 source
+                 sets                 ntation                                                                               s
+
+S5 [4]    2021   Dhaka,    23,954     —         5          n/a       No    Indepe     —         —        0.849–   Yes       Comme
+                 Bangla                         comme                      ndent,                        0.908              rcial,
+                 desh                           rcial                      Xpert                                            closed
+                                                CAD                        referen
+                                                                           ce
+
+S7 [32]   2024   Taiwan    3,498      —         Efficien   Yes       —     Tempor     —         —        0.878;   Yes       Private
+                 hospita   (+112,12             tNetV2                     al +                          0.838              data
+                 l+        0)                                              externa                       (MC);
+                 ChestX                                                    l, 95%                        0.806
+                 -ray14                                                    CI                            (SZ)
+
+
+
+
+                                                                                                                            Page 28 of 66
+Study      Year   Dataset    Size     Prepro      Model      Transfe   XAI       Evaluati   Accura   F1       AUC       Externa   Main
+                                      cessing                r                   on         cy                          l test    limitati
+                                                             learnin                                                              on
+                                                             g
+
+S8 [34]    2024   Trainin    5,931;   —           Teacha     Yes       —         Externa    —        —        0.951–    Yes       Small
+                  g sets +   250                  ble                            l+                           0.975;              externa
+                  local                           Machin                         readers                      0.828               l set
+                                                  e                                                           with
+                                                                                                              other
+                                                                                                              disease
+                                                                                                              s
+
+S9 [36]    2024   Multi-     40,000   —           CNN +      —         Score-    Hold-      93.32%   —        —         No        Accura
+                  source                          stackin              CAM       out        (3-                                   cy only
+                                                  g                                         class)
+
+S10        2024   TBX11K     —        —           DeiT +     —         CAM       Hold-      99.38%   —        —         No        Single
+[44]                                              ResNet                         out                                              dataset
+                                                  -16
+
+S11 [51]   2024   One        —        Graysc      HOG/L      No        No        Hold-      98%      —        —         No        Single
+                  source              ale,        BP +                           out                                              source
+                                      resize      ML
+                                                  ensem
+                                                  ble
+
+S12        2024   TB CXR     —        —           Dense      Yes       —         Per        —        99.83%   —         No        Dataset
+[48]              DB;                             Net201                         dataset             ; 80%                        s not
+                  Shenzh                          +                                                                               crosse
+                  en                              XGBoo                                                                           d
+                                                  st
+
+S13        2024   Public     —        DAE,        Dense      Yes       4         Hold-      99.2%    —        —         No        Qualita
+[42]              sets                CLAHE,      Net201               method    out                                              tive XAI
+                                      gamma                            s
+
+S14 [41]   2025   Merge      7,000    Gaussi      ResNet     —         —         5-fold     99.2%    —        —         No        One
+                  d                   an filter   50                             CV                                               merged
+                                                                                                                                  set
+
+S15        2025   —          —        None        ViT        —         Grad-     Hold-      98%      0.98     —         No        Single
+[43]                                                                   CAM       out                                              dataset
+
+S16        2025   IN-CXR     —        —           CoAtN      Yes       LIME      Hold-      86.39%   —        0.938     No        Normal
+[46]              (India)                         et                             out                                              /abnor
+                                                                                                                                  mal
+                                                                                                                                  labels
+
+S17 [38]   2025   Annota     1,304    CLAHE       ViT-L/16   —         ROI       Hold-      97.04%   —        —         No        1.12 GB
+                  ted set             + ROI                                      out                                              model
+                                                                                 (260)
+
+S18 [47]   2025   2 public   —        —           GhostN     —         —         Per        99.52%   —        —         No        No
+                  sets                            et +                           dataset    ;                                     externa
+                                                  Mobile                                    99.17%                                l test
+                                                  ViT
+
+S20        2025   TB CXR     —        Yes         ResNet     Yes       —         Hold-      93.5%    92.8%    0.972     No        One
+[35]              dataset                         50 +                           out                                              dataset
+                                                  DANN
+
+S21 [33]   2026   2 public   —        —           CNN        —         Radiolo   Multi-     —        —        0.98      Partly    Private
+                  +1                              ensem                gist      dataset                                          data
+                  private                         ble                  review
+
+S22        2026   2 public   —        CLAHE       ViT        —         Grad-     Image-     97.78%   0.94     0.99      No        Likely
+[45]              sets                                                 CAM       level      (val.)                                overest
+                                                                                 split                                            imated
+                                                                                                                                  (author
+                                                                                                                                  s)
+
+
+
+
+                                                                                                                                  Page 29 of 66
+Study      Year   Dataset    Size        Prepro    Model      Transfe   XAI     Evaluati   Accura    F1   AUC         Externa   Main
+                                         cessing              r                 on         cy                         l test    limitati
+                                                              learnin                                                           on
+                                                              g
+
+S23        2026   3 public   2,391       Yes       CNN        Yes       —       Hold-      99.91%    —    0.9999      No        Split
+[49]              sets                             feature                      out                                             unclear
+                                                   s+
+                                                   SVM
+
+S24 [31]   2026   Shenzh     662 →       —         Dense      Yes       Grad-   Internal   85.6%     —    0.889       Yes       Preprin
+                  en →       138, 155              Net121               CAM     +          (intern        (intern               t; no
+                  Montg                                                         externa    al)            al)                   CIs
+                  omery,                                                        l
+                  India
+
+S25        2025   Pediatri   114,173     Lung +    pTBLig     Yes       Grad-   Internal   —         —    0.903       Yes       Pediatri
+[57]              c CXRs     adult       medias    htNet                CAM     +                         internal              c; small
+                  (Moza      (pre-       tinum     (multi-                      externa                   ; 0.682               externa
+                  mbique     training    crop      view)                        l                         externa               l set
+                  , Spain,   ); 918      (YOLO                                                            l
+                  USA);      pediatri    v5),
+                  adult      c;          CLAHE
+                  CXRs       externa
+                  for pre-   l n = 71
+                  training
+
+S26        2025   UAE        About       Not       Efficien   Not       Grad-   Tempor     —         —    0.985       Yes       Private
+[58]              populat    1.04 M      stated    tNet-      stated    CAM     al test                   (tempo                data;
+                  ion        (tempo                V2-S                         + zero-                   ral test)             one
+                  screeni    ral test)             (AIRIS-                      shot                                            country
+                  ng;                              TB)                          externa                                         ;
+                  zero-                                                         l                                               retrosp
+                  shot                                                                                                          ective
+                  CheXp
+                  ert,
+                  ChestI
+                  U,
+                  PadChe
+                  st,
+                  TBX11K
+
+
+
+S2, S6 and S19 are omitted here because their abstracts report no comparable accuracy, F1
+or AUC (see Table 5.3). MC = Montgomery, SZ = Shenzhen.
+
+
+6.2 Critical comparison
+A. Datasets. Most recent studies use one public dataset or a merged pool of public sets
+(S10–S18, S20, S22, S23). Merged pools such as the TB Chest X-ray Database already
+contain Shenzhen and Montgomery images, so the same images can appear in "different"
+datasets. Only the real-world evaluations (S5, S6) and a few research studies (S7, S8, S21,
+S24) test on data from a different site.
+
+B. Preprocessing. Preprocessing ranges from none (S15) to CLAHE (S13, S17, S22),
+Gaussian filtering (S14) and lung segmentation (S1, S4, S17). Where its effect was
+measured, it mattered: segmentation raised accuracy in S4 and Gaussian filtering in S14.
+But these effects were measured on internal test sets only.
+
+
+
+
+                                                                                                                                Page 30 of 66
+C. Models. Model choice has moved from handcrafted features (S1) to CNNs (S3, S4),
+transformers (S10, S15, S17, S22) and hybrids (S12, S16, S18, S23). Each paper compares a
+different set of models under different settings, so no study offers a fair, like-for-like
+comparison of the strongest families on the same data split.
+
+D. Transfer learning. Almost all deep models use ImageNet pretraining. CXR-specific
+pretraining (S3) and semi-supervised use of large unlabeled CXR sets (S7) are rare,
+although both studies suggest they help.
+
+E. Data augmentation. Augmentation is mentioned but rarely compared. S13 reports that
+augmentation improved accuracy; S24 deliberately avoided horizontal flips for anatomical
+reasons. No study isolates which augmentations help externally.
+
+F. Evaluation methodology. This is the largest difference. Many studies report accuracy
+only (S9–S11, S14, S17, S18). Few report confidence intervals (S3, S5, S7). Few state whether
+splits are by patient (S3) or image (S22 explicitly says image-level and warns results may
+be overestimated).
+
+G. Explainability. About half the studies show Grad-CAM, CAM, Score-CAM or LIME, but
+as example images. None of the abstracts reports a quantitative check that the
+highlighted regions are in the lungs or on lesions.
+
+H. Generalization. Where external tests exist, performance drops or changes character:
+S7 fell from 0.878 to 0.806–0.838 AUC on the NLM sets; S8 fell to 0.828 when other
+diseases were added; S12 reported F1 99.83% on one dataset but 80% on Shenzhen; S24
+kept sensitivity but lost specificity (43.7%) on Montgomery and lost sensitivity (52.3%)
+on India.
+
+I. External validation. Only 6 of 24 studies (S5, S6, S7, S8, S21 partly, S24) test on data from
+a site not used for training, and only one of the 18 recent research studies combines an
+external test with confidence intervals (S7).
+
+J. Computational complexity. Model sizes range from 6.9M (S10) and 7.73M parameters
+(S18) to a 1.12 GB ViT-L classifier (S17). Light models matter for low-resource deployment,
+but size and speed are reported in only a few studies.
+
+
+6.3 What has been solved, and what has not
+Largely solved (within a single dataset): distinguishing TB from normal CXRs at high
+accuracy; using transfer learning on small data; producing visual heatmaps; building
+lightweight models.
+
+
+
+
+                                                                                          Page 31 of 66
+Not solved sufficiently: (1) reliable performance on CXRs from other hospitals and
+countries; (2) fair comparisons of model families under one protocol with patient-level
+splits and confidence intervals; (3) knowing which preprocessing actually helps
+generalization, not just internal accuracy; (4) checking explanations quantitatively, to
+detect shortcut learning; (5) reproducible open pipelines that match the rigor of real-
+world CAD evaluations (S5, S6).
+
+
+7. Dataset Analysis
+
+7.1 Public TB chest X-ray datasets
+
+Dataset       Source           Images       Labels         Strengths       Weaknesses        Undergraduate
+                                                                                             suitability
+
+Shenzhen      Shenzhen No. 3   662 (326     Normal /       Free, small,    Small; one        High: ideal first
+[23]          People's         normal,      TB (label      clean binary    hospital; no      dataset
+              Hospital,        336 TB)      in file        task; most-     official lung
+              China;                        name);         used TB         masks (third-
+              released by                   clinical       benchmark       party masks
+              the US                        notes                          exist [25])
+              National
+              Library of
+              Medicine
+              (NLM)
+
+Montgomery    TB control       138 (80      Normal /       Different       Very small;    High: best used
+[23]          program,         normal, 58   TB; official   country,        burned-in text as an external
+              Montgomery       TB)          manual         population      markers (for   test set
+              County,                       lung           and scanner     example "PA
+              Maryland, USA;                masks          from            ERECT") and
+              NLM                           [24]           Shenzhen;       borders
+                                                           lung masks
+
+TBX11K [27]   Hospitals in     11,200       Healthy /      Large;          Check access      Medium: good
+              China                         sick but       includes        terms; earlier    main training
+                                            not TB /       "sick but not   releases kept     set
+                                            active TB /    TB", which      test labels for
+                                            latent TB;     makes the       an online
+                                            TB             task            benchmark
+                                            bounding       realistic;
+                                            boxes          boxes allow
+                                                           localization
+                                                           checks
+
+
+
+
+                                                                                                        Page 32 of 66
+Dataset        Source            Images         Labels        Strengths      Weaknesses       Undergraduate
+                                                                                              suitability
+
+TB Chest X-    Combined          3,500 TB +     Normal /      Large and      Contains         Medium: only
+ray Database   from NLM          3,500          TB            easy to        Shenzhen         after removing
+[10]           (Shenzhen,        normal                       download       and              duplicates
+               Montgomery),      (the                                        Montgomery
+               Belarus, NIAID    Kaggle                                      images, so it
+               TB Portals and    version is                                  leaks data if
+               RSNA normal       commonly                                    combined
+               images            a 700 TB +                                  with them;
+                                 3,500                                       mixed
+                                 normal                                      sources and
+                                 subset)                                     devices
+
+NIH ChestX-    NIH Clinical      112,120        14 disease    Very large;    Label noise      Low as a TB set;
+ray14 [26]     Center, USA       (30,805        labels        useful for     from text        useful for
+                                 patients)      mined         pretraining    mining; not      pretraining
+                                                from          or as "other   TB-specific
+                                                reports;      disease"
+                                                no TB         negatives
+                                                label
+
+VinDr-CXR      Hospitals in      18,000         22 local +    Radiologist    TB is rare;      Medium:
+[28]           Vietnam           (15,000        6 global      labels; TB     access needs     realistic
+                                 train, 3,000   labels,       alongside      a data-use       external test
+                                 test)          incl. TB      many other     agreement
+                                                (479 train,   diseases
+                                                164 test)
+
+Pakistan TB    One hospital in   3,008          TB /          South Asian    One hospital;    Medium:
+dataset [29]   Pakistan          (2,494 TB,     normal        population,    strongly         external test
+               (Mendeley         514                          close to       imbalanced;
+               Data, CC BY       normal)                      Bangladesh     images
+               4.0)                                                          resized by the
+                                                                             authors
+
+
+
+7.2 Shenzhen and Montgomery in detail
+Shenzhen and Montgomery were released together by the NLM specifically to support
+CAD research [23], and almost every TB study cites them. They are ideal for an
+undergraduate project because they are free, small enough to train on a laptop CPU or
+free GPU, and come from two different countries, hospitals and scanners. That last
+property is what makes them scientifically useful: a model can be trained on Shenzhen
+
+
+
+
+                                                                                                        Page 33 of 66
+and tested on Montgomery to measure real generalization. The pilot work in this project
+(Section 10.3) found that Montgomery images contain burned-in markers such as "PA
+ERECT" and wide black borders, which a model can use as shortcuts.
+
+
+7.3 Is combining datasets scientifically useful?
+Yes, if done carefully. More data and more diversity usually improve robustness. But
+combining raises five risks:
+
+ 1. Duplicates. Some merged collections already include Shenzhen and Montgomery
+    [10]; the same image can end up in training and test sets.
+ 2. Site shortcuts. If TB prevalence differs between sources, a model can learn to
+    recognize the source instead of the disease. Zech et al. showed that, for pneumonia,
+    simply identifying the hospital gave an AUC of 0.861 [22].
+ 3. Label differences. "Normal" may mean healthy in one set and "no TB" (but possibly
+    other disease) in another.
+ 4. Hidden imbalance. Pooled results can be dominated by the largest dataset.
+ 5. Patient overlap. Multiple images from one patient must stay in the same split.
+
+Recommendation. Remove duplicates first; split by patient; report results per source;
+and always include at least one dataset that is never used for training (for example, train
+on Shenzhen and test on Montgomery, or leave one dataset out at a time).
+
+
+8. Preprocessing Analysis
+
+8.1 Techniques used in the literature
+
+Technique       What it does           Why           Advantages        Disadvantages      Use in this     Leakage or
+                                       researchers                                        project?        realism risk
+                                       use it
+
+Resizing        Scales images to the   Pretrained    Required; fast    Small lesions      Yes (224; try   None if applied
+                model's input size     CNNs expect                     can disappear at   384 if GPU      identically to all
+                (e.g. 224×224)         fixed sizes                     low resolution     allows)         images
+
+Normalization   Scales pixel values    Matches       Stable training   Wrong statistics   Yes             Compute any
+                (e.g. to ImageNet      pretraining                     hurt transfer                      dataset
+                mean/std)              statistics                                                         statistics on
+                                                                                                          the training
+                                                                                                          split only
+
+Histogram       Spreads the global     Improves      Simple            Over-amplifies     As a            Low
+equalization    intensity histogram    contrast                        noise and          comparison
+                                                                       borders            only
+
+
+
+
+                                                                                                                    Page 34 of 66
+Technique      What it does              Why             Advantages       Disadvantages      Use in this     Leakage or
+                                         researchers                                         project?        realism risk
+                                         use it
+
+CLAHE          Equalizes contrast in     Makes lung      Local,           Can amplify        Yes (main       Low; per-image
+               small tiles with a clip   texture         controlled       noise and text     contrast        operation
+               limit                     clearer; used                    markers            method)
+                                         in S13, S17,
+                                         S22 [42],
+                                         [38], [45]
+
+Noise          Smooths pixel noise       Helps low-      Simple           Can blur fine      Test as a       Low
+reduction                                quality                          lesions            variant
+(median,                                 scanners;
+Gaussian)                                Gaussian
+                                         filtering
+                                         improved
+                                         accuracy in
+                                         S14 [41]
+
+Cropping       Removes borders           Removes         Less             Fixed crops can    Prefer lung-    Low
+               and empty regions         irrelevant      background       cut lungs          based
+                                         pixels          noise                               cropping
+
+Lung           Finds the lung region     Focuses the     Removes          May remove         Yes, as a key   Do not train the
+segmentation   with a segmentation       classifier on   markers and      pleural or edge    experiment      segmentation
+               model                     the lungs;      borders that     findings;                          model on test
+                                         improved        act as           segmentation                       images; use a
+                                         results in S4   shortcuts [21]   errors                             pretrained
+                                         and S1 [10],                     propagate                          model or masks
+                                         [6]                                                                 from training
+                                                                                                             data only
+
+Background     Zeroes pixels outside     Strongest       Model cannot     Loses context      Test as a       Same as
+removal        the lungs                 removal of      see markers      outside lungs      variant         segmentation
+                                         shortcuts
+
+Data           Random rotations,         Small           Cheap            Unrealistic        Yes, light      Apply to the
+augmentation   scaling,                  datasets;       regularization   transforms (e.g.   and realistic   training split
+               brightness/contrast       reduces                          vertical flips)                    only, after
+               changes during            overfitting;                     teach wrong                        splitting; never
+               training                  S13 found it                     anatomy;                           oversample
+                                         helped [42]                      horizontal flips                   before splitting
+                                                                          are debated [31]
+
+
+
+
+8.2 Common sources of leakage and unrealistic results
+   Splitting after augmentation or oversampling. Copies of the same image land in both
+   training and test sets.
+   Image-level instead of patient-level splits. Several images from one patient leak
+   across splits; S22 notes its results may be overestimated for this reason [45].
+   Duplicates across merged datasets (Section 7.3).
+
+
+
+
+                                                                                                                      Page 35 of 66
+   Different preprocessing per source. If one dataset is preprocessed differently, the
+   model can learn the processing instead of the disease.
+   Tuning on the test set. Choosing the threshold, preprocessing or epoch by looking at
+   test results makes the test set part of training.
+
+
+8.3 Recommended preprocessing pipeline
+ 1. Convert to 8-bit grayscale; check every file opens; remove exact and near duplicates
+   (perceptual hash confirmed by pixel correlation, because different patients' CXRs
+   can look alike).
+ 2. Split by patient (70/15/15), stratified by label and source; keep one whole dataset as an
+   external test set.
+ 3. Lung segmentation with a pretrained model; crop to the lung bounding box with a
+    small margin.
+ 4. Resize to 224×224; apply CLAHE (clip limit 2.0, 8×8 tiles); normalize with ImageNet
+   statistics.
+ 5. Training only: light augmentation (rotation ±10°, scale 0.9–1.1, brightness/contrast
+    ±20%); no vertical flips.
+ 6. Treat steps 3 and 4 as experimental variables (raw vs CLAHE vs lung crop vs lung
+   mask) rather than fixed choices, and judge them by external performance (RQ2,
+   Section 14).
+
+
+9. Model Analysis
+The ratings below are judgments based on the architectures' design and the reviewed
+literature, not measured facts; the experiments in Section 17 will test them.
+
+
+Criterion        Custom CNN   ResNet50    DenseNet121   EfficientNet-   MobileNetV3   ViT-B/16
+                                                        B0
+
+Parameters       Chosen by    ~25M        ~8M           ~5M             ~5M           ~86M
+(approx.)        you (often
+                 <5M)
+
+
+
+
+                                                                                             Page 36 of 66
+Criterion          Custom CNN      ResNet50      DenseNet121    EfficientNet-   MobileNetV3     ViT-B/16
+                                                                B0
+
+Accuracy           Moderate;       High          High; widely   High            Moderate–       High in
+potential on       can match                     used for CXR                   high            reported
+small TB data      bigger                                                                       single-
+                   models when                                                                  dataset
+                   tuned [8]                                                                    studies
+                                                                                                [43], [45],
+                                                                                                but needs
+                                                                                                more data
+
+Data needed        Low–            Moderate      Moderate       Moderate        Moderate        High;
+                   moderate        (with                                                        weaker
+                                   transfer                                                     inductive
+                                   learning)                                                    bias than
+                                                                                                CNNs
+
+Computational      Lowest          Moderate      Moderate       Low             Lowest of       Highest
+cost                                                                            pretrained
+
+Training           Architecture    Easy, well    Easy           Easy            Easy            Harder;
+difficulty         design and      documented                                                   sensitive to
+                   tuning                                                                       optimizer
+                   needed                                                                       and
+                                                                                                schedule
+                                                                                                [56]
+
+Transfer-          None            Excellent     Excellent      Excellent       Good            Good with
+learning           (trained from                                                                ImageNet-
+suitability        scratch)                                                                     21k or CXR
+                                                                                                pretraining
+
+Interpretability   Easy            Easy          Easy           Easy            Easy            Needs
+(Grad-CAM)                                                                                      attention
+                                                                                                maps or
+                                                                                                adapted
+                                                                                                Grad-CAM
+
+Undergraduate      Good as a       Very good     Very good      Very good       Good            Optional
+suitability        baseline                                                     (deployment     extension
+                                                                                angle)
+
+Main strength      Fast,           Standard      Feature        Best            Runs on         Captures
+                   transparent     reference     reuse;         accuracy per    weak            global
+                   baseline        everyone      strong on      parameter       hardware        context
+                                   compares      CXR
+                                   with
+
+Main weakness      Lower ceiling   Larger than   Slower than    Sensitive to    Lower ceiling   Overfits
+                                   needed for    EfficientNet   input                           small data;
+                                   662 images                   resolution                      heavy
+
+
+
+
+                                                                                                      Page 37 of 66
+9.1 Recommended comparison strategy
+Do not simply pick the most complex model. A fair comparison matters more than a large
+one:
+
+ 1. Baselines: a handcrafted-feature model (HOG/LBP/GLCM + SVM, as in S1 and S11) and
+    a small custom CNN.
+ 2. Core transfer-learning models: ResNet50, DenseNet121 and EfficientNet-B0, all
+    ImageNet-pretrained.
+ 3. Light model: MobileNetV3, to support the low-resource deployment argument.
+ 4. Optional: ViT-B/16 or a CNN-feature + SVM hybrid if time allows.
+ 5. Same protocol for all: identical splits, preprocessing, augmentation, optimizer,
+    epochs/early stopping, and 3 random seeds; report mean ± SD and 95% CIs.
+
+Pilot runs in this project (Section 10.3) showed that EfficientNet-B0 and ResNet18 train in
+about 15 minutes each on a CPU for Shenzhen-sized data, so this comparison is feasible
+without a dedicated GPU; a free cloud GPU makes the full set (with 3 seeds) comfortable.
+
+
+10. Critical Analysis of Existing Research
+
+10.1 Patterns across the 24 studies
+Fact: most recent studies report accuracy of 97–99.9% on one dataset or one merged pool
+(S10, S11, S13–S15, S17, S18, S22, S23). Fact: studies that test on a different site report lower
+and more variable results: commercial products on 23,954 Bangladeshi patients reached
+AUC 0.849–0.908 [4]; an EfficientNetV2 model fell from 0.878 to 0.806–0.838 on the NLM
+sets [32]; a DenseNet121 trained on Shenzhen lost specificity on Montgomery (43.7%)
+and sensitivity on an Indian TB set (52.3%) [31].
+
+Interpretation: the very high single-dataset scores probably overstate how well these
+models would work in a new clinic. Three factors in the literature support this reading:
+image-level splits that one study explicitly flags as optimistic [45]; merged datasets that
+may contain duplicates [10]; and shortcut learning, which has been demonstrated for CXR
+classifiers [21] and for site-specific prevalence [22].
+
+
+
+
+                                                                                          Page 38 of 66
+Abstract-reported AUCs of S1, S3, S5, S7, S8, S16, S20, S22–S24 (Table 5.3)
+
+The figure shows every AUC from Table 5.3 grouped by where the test data came from.
+The groups use different datasets, so the gap is a pattern to investigate, not a measured
+effect; measuring it under one protocol is the purpose of RQ2.
+
+
+10.2 Weak points that recur
+  1. Accuracy-centred reporting. Accuracy hides the trade-off between missed TB
+     (sensitivity) and false alarms (specificity), which is exactly what WHO's triage target
+     is defined on (≥90% sensitivity, ≥70% specificity) [4].
+  2. No uncertainty. Confidence intervals appear in only a few studies [4], [9], [32],
+     although test sets of 100–300 images give wide intervals.
+  3. Qualitative XAI. Heatmaps are shown, not measured, even though saliency maps are
+     known to be unreliable for localization [20].
+
+
+
+
+                                                                                         Page 39 of 66
+ 4. Unfair comparisons. Proposed models are compared with baselines trained under
+    different settings, often taken from other papers.
+ 5. Weak reproducibility. Split method, preprocessing parameters and seeds are often
+    unclear from the abstracts, and the CLAIM 2024 checklist for medical-imaging AI is
+    rarely referenced [30].
+
+
+10.3 Pilot evidence from this project
+A pilot run (7 Oct 2026) trained models on Shenzhen only (472/95/95 patient-level split)
+and tested them on all 138 Montgomery images, which were never used in training. These
+are preliminary results with 8 training epochs on a CPU; they illustrate the problem but
+are not final findings.
+
+
+ Model and preprocessing                      Shenzhen test        Montgomery AUC (95%
+                                              AUC                  CI)
+
+ Handcrafted features + SVM, raw images       0.875                0.575 (0.47–0.67)
+
+ Handcrafted features + SVM, lung-            0.886                0.836 (0.77–0.91)
+ cropped
+
+ EfficientNet-B0, CLAHE                       0.923                0.848 (0.79–0.91)
+
+ EfficientNet-B0, lung-cropped                0.904                0.885 (0.83–0.94)
+
+ EfficientNet-B0 features + SVM, lung-        0.912                0.910 (0.86–0.96)
+ cropped
+
+
+The pilot points in the same direction as the literature: internal scores were similar across
+settings, but external scores differed widely and depended mainly on preprocessing. On
+raw images, the handcrafted model labelled every Montgomery image as normal. Grad-
+CAM also showed the model attending to Montgomery's "PA ERECT" marker on some
+images. These observations motivate RQ2 and RQ3 (Section 14).
+
+
+11. Research Gap Analysis
+A gap is listed as a research gap only when it appears as a pattern across several studies.
+Where something is useful but not a gap in knowledge, it is labeled a project feature.
+
+
+
+
+                                                                                       Page 40 of 66
+Summary
+
+ Gap                   Evidence across studies          Genuine research      Addressed
+                                                        gap?                  by
+
+ G1 Dataset            Most recent studies use one      Yes                   RQ2
+                       dataset or a merged pool; 6 of
+                       24 test externally
+
+ G2 Generalization     Every study with an external     Yes (core gap)        RQ2
+                       test shows a drop or a change
+                       in error type
+
+ G3 Preprocessing      Effects measured only on         Yes                   RQ3
+                       internal tests
+
+ G4 Model              Each paper compares a            Partly                RQ1
+ comparison            different set under different    (methodological)
+                       settings
+
+ G5 Evaluation         Accuracy-only reporting; CIs     Yes                   All RQs
+                       rare                             (methodological)
+
+ G6 Explainability     Heatmaps shown, not              Yes                   RQ4
+                       measured
+
+ G7                    Several papers already deploy    No: project feature   Prototype
+ Clinical/practical    apps
+
+ G8 Reproducibility    Split and settings often         Partly                Methodology
+                       unclear
+
+
+
+Gap 1 — Dataset gap
+Evidence. Most 2024–2026 studies train and test on one dataset or one merged pool (S10–
+S18, S20, S22, S23). Merged pools reuse the same NLM images [10]. Only S5, S6, S7, S8, S24
+(and S21 partly) test on data from another site. Why it matters. A model that is tested only
+on its own source cannot show it will work in a new clinic. How this project addresses it.
+Train on TBX11K, which has sick-but-non-TB negatives, and keep VinDr-CXR, Shenzhen
+and Montgomery entirely for testing; remove duplicates within and across datasets
+(Section 0.2). Gap or feature? Genuine gap: it is a consistent pattern, and the studies that
+did test externally show it matters (G2).
+
+
+
+
+                                                                                        Page 41 of 66
+Gap 2 — Generalization gap
+Evidence. S7 dropped from AUC 0.878 to 0.806–0.838 on the NLM sets [32]; S8 dropped to
+0.828 with other diseases added [34]; S12 reported F1 99.83% on one dataset and 80% on
+Shenzhen [48]; S24 lost specificity on Montgomery (43.7%) and sensitivity on an Indian
+set (52.3%) [31]. Even commercial products vary with population and equipment [4], [5].
+The two Q1 studies the supervisor suggested show the same: AUC 0.903 internally vs
+0.682 externally in S25 [57], and lower zero-shot AUROC on four public sets, including
+TBX11K, in S26 [58]. A Shenzhen-trained model fell from 0.8502 to 0.7054 on ChestX-ray8
+[62], and a 2026 preprint finds that TB and normal images in public corpora often come
+from different sources, so the label is partly predictable from the source [63]. Why it
+matters. For TB screening, missed cases spread disease and false alarms waste
+confirmatory tests. How this project addresses it. Train on TBX11K, test unchanged on
+VinDr-CXR, Shenzhen and Montgomery, and report how sensitivity and specificity
+change, not just AUC. Gap or feature? Genuine and central gap. Cross-dataset testing is
+not new in itself (S7, S24, S25, S26 do it), so the contribution must come from explaining
+and reducing the drop (G3, G6), with proper statistics.
+
+
+Gap 3 — Preprocessing gap
+Evidence. Preprocessing ranges from none to CLAHE, Gaussian filtering and lung
+segmentation. Segmentation (S4 [10]) and Gaussian filtering (S14 [41]) improved results,
+but only on internal tests. Shortcut learning from markers and borders is documented for
+CXR models [21]. Why it matters. A preprocessing step that raises internal accuracy may
+not help, or may even hurt, on new hospitals. How this project addresses it. Treat
+preprocessing as an experimental variable (raw, CLAHE, lung crop, lung mask) and judge
+it by external performance. The pilot already suggests a large effect (Section 10.3). Gap or
+feature? Genuine gap: no reviewed study measured preprocessing effects on an external
+test set.
+
+
+Gap 4 — Model comparison gap
+Evidence. Studies compare different model sets (S4: 9 CNNs; S13: 4 CNNs; S10, S15, S22:
+transformers vs selected baselines) under their own settings; most proposals are
+compared against baselines reported by other papers. Why it matters. Without the same
+split, preprocessing and training budget, it is unclear whether a newer architecture really
+helps on small TB data. How this project addresses it. Compare a handcrafted baseline, a
+
+
+
+
+                                                                                      Page 42 of 66
+small CNN and 3–4 pretrained models under one protocol with 3 seeds and CIs. Gap or
+feature? Partly a gap. Model comparisons exist; what is missing is a fair, externally tested
+comparison. On its own this is a methodological contribution, not new knowledge.
+
+
+Gap 5 — Evaluation gap
+Evidence. Many studies report accuracy only (S9–S11, S14, S17, S18); CIs appear in few (S3,
+S5, S7); split level is rarely stated. Why it matters. Accuracy hides missed TB cases, and
+small test sets give wide uncertainty. How this project addresses it. Report sensitivity,
+specificity, F1, AUC with 95% bootstrap CIs, compare AUCs with DeLong's test, and check
+sensitivity against the WHO triage target (≥90% sensitivity, ≥70% specificity) [4]. Gap or
+feature? Methodological gap; good practice, and also what reviewers expect.
+
+
+Gap 6 — Explainability gap
+Evidence. About half the studies show Grad-CAM, CAM, Score-CAM or LIME (S2, S9, S13,
+S15, S16, S22, S24, S25, S26), but only as examples, including both Q1 papers the supervisor
+suggested [57], [58]. Saliency maps are known to be unreliable for localization [20], and
+shortcut learning can hide behind good scores [21]. Why it matters. A heatmap that is not
+checked can give false confidence. How this project addresses it. Measure explanations
+against radiologist TB boxes on TBX11K and VinDr-CXR (pointing game, energy inside
+boxes), and against lung masks on all sets (lung-energy ratio), for whole-image and lung-
+region models. Gap or feature? Genuine gap: Grad-CAM is common, quantitative
+checking is not.
+
+
+Gap 7 — Clinical/practical gap
+Evidence. Some papers already deploy their models in applications, for example an
+Android app in S13 [42]. Why it matters. A simple upload interface makes the work usable
+and demonstrable. How this project addresses it. A Streamlit prototype with prediction,
+confidence and Grad-CAM. Gap or feature? Project feature, not a research gap. It should
+be presented as a practical contribution, not as novelty.
+
+
+Gap 8 — Reproducibility gap
+Evidence. Split method, preprocessing settings and random seeds are often unclear;
+reporting checklists such as CLAIM 2024 [30] are rarely cited; S21 uses a private dataset.
+Why it matters. Results that cannot be reproduced cannot be compared or trusted. How
+
+
+
+
+                                                                                       Page 43 of 66
+this project addresses it. Public datasets, fixed seeds, published split files and code, and
+a CLAIM checklist. Gap or feature? Partly a gap. It is a recurring weakness, but fixing it is
+good practice rather than a scientific finding.
+
+
+12. Research Problem Statement
+
+Formal statement
+Tuberculosis remains a leading infectious cause of death, with about 10.7 million people
+falling ill and more than 1.2 million dying in 2024, and an estimated one in five cases not
+diagnosed or reported [1]. WHO recommends chest radiography with computer-aided
+detection for TB screening in adults [3], and deep learning models trained on public chest
+X-ray datasets now report accuracies of 97–99% [41], [43], [44], [49]. However, most of
+these results come from TB-versus-normal tasks, in which every negative image is
+healthy, whereas screening populations include many people with other lung disease [27],
+[58]. They are also mostly obtained on a single dataset, often with accuracy-only
+reporting and without confidence intervals. The studies that test on data from other sites
+report lower or less balanced performance [31], [32], [34], [57], [58], and shortcut learning
+from non-clinical image features is a documented risk for chest X-ray classifiers [21].
+Lung-region preprocessing is evaluated only on internal test sets, and Grad-CAM
+explanations are presented qualitatively, although saliency maps are known to be
+unreliable [20]. It therefore remains unclear whether a classifier trained on public data to
+separate TB from other lung disease keeps working on X-rays from another country,
+whether lung-region preprocessing helps it do so, and whether its explanations point at
+the TB lesions. This research investigates these questions by training on TBX11K, testing
+unchanged on VinDr-CXR, Shenzhen and Montgomery, ablating the preprocessing, and
+scoring Grad-CAM maps against radiologist TB boxes.
+
+
+Simple version
+Many papers say their AI detects TB from chest X-rays with about 99% accuracy. But most
+only asked it to tell TB from perfectly healthy lungs, and tested it on the same kind of
+images it was trained on. In real screening, many people have other lung problems, and
+the X-rays come from different hospitals and machines. When studies tried X-rays from
+another site, results got noticeably worse. This project trains a model to tell TB apart from
+both healthy lungs and other lung diseases, tests it on X-rays from three other places,
+checks whether focusing on the lungs helps, and measures whether the model looks at
+the spots a radiologist marked as TB.
+
+
+
+                                                                                          Page 44 of 66
+13. Research Objectives
+
+General objective
+To develop and evaluate machine learning and deep learning models that separate
+pulmonary TB from both healthy lungs and other lung abnormalities on chest X-rays, with
+a focus on how well they generalize to other countries' data and whether their Grad-CAM
+explanations point at radiologist-marked TB lesions.
+
+
+Specific objectives
+
+ #     Objective                                  Follows from   Answers
+
+ O1    Prepare a leakage-safe dataset:            G1, G8         All RQs
+       TBX11K train + val with a stratified
+       held-out internal test split; VinDr-CXR,
+       Shenzhen and Montgomery kept as
+       untouched external sets; duplicate
+       check within and across datasets
+
+ O2    Train a handcrafted-feature baseline       G4             Method (backbone
+       and 3–4 ImageNet-pretrained CNNs                          choice), RQ1
+       under one protocol, in two label
+       settings: 3-class (healthy / sick non-TB
+       / TB) and binary TB vs healthy
+
+ O3    Measure how training with sick-non-        G1, G5         RQ1
+       TB images changes TB detection,
+       especially false alarms on other
+       diseases
+
+ O4    Measure internal and external              G2, G5         RQ2
+       performance (AUC, sensitivity,
+       specificity, F1) with 95% confidence
+       intervals
+
+ O5    Evaluate five preprocessing variants       G3             RQ3
+       (raw, CLAHE, lung crop, lung mask,
+       lung crop + CLAHE) on external
+       performance
+
+
+
+
+                                                                                    Page 45 of 66
+ #      Objective                                  Follows from         Answers
+
+ O6     Score Grad-CAM maps against                G6                   RQ4
+        radiologist TB boxes (TBX11K, VinDr-
+        CXR) and lung masks (all sets)
+
+ O7     Build a Streamlit prototype that shows     G7 (project          —
+        the three class probabilities, P(TB)       feature)
+        and Grad-CAM for an uploaded X-ray
+
+
+Out of scope, to keep the project realistic: designing new architectures; TB type or
+severity grading (active vs latent, extent); pediatric X-rays; clinical deployment or clinical
+validation; and labeling new patient data.
+
+
+14. Research Questions
+Four research questions follow from the genuine gaps in Section 11 and the round-2 scope
+(Section 0). The earlier model-comparison question is now a method step (E1–E2): it is
+needed to pick backbones, but fair comparisons alone are only a partial gap (G4). Gap 7
+(prototype) is a project feature and has no RQ.
+
+
+ RQ      Gap     Question                            Method       Evaluation
+
+ RQ1     G1,     How does training with sick-        E3           TB-vs-non-TB AUC; specificity
+         G5      but-non-TB images (3-class)                      on healthy and on sick-non-TB
+                 instead of healthy-only                          images at a fixed 90%
+                 negatives (binary) change TB                     sensitivity; McNemar and
+                 detection, in particular false                   DeLong tests
+                 alarms on other lung diseases?
+
+ RQ2     G1,     How much does TB-vs-non-TB          E4           Internal vs external metrics;
+         G2      performance change when a                        ΔAUC with bootstrap CI;
+                 TBX11K-trained model is applied                  sensitivity and specificity at
+                 unchanged to VinDr-CXR,                          the validation-chosen
+                 Shenzhen and Montgomery, and                     threshold
+                 is the loss in sensitivity,
+                 specificity or both?
+
+
+
+
+                                                                                             Page 46 of 66
+ RQ     Gap     Question                           Method     Evaluation
+
+ RQ3    G3      Does lung-region preprocessing     E5         External AUC and ΔAUC per
+                (lung crop, lung mask, lung crop              variant; DeLong test
+                + CLAHE) reduce the external
+                performance drop compared
+                with raw or CLAHE-only
+                images?
+
+ RQ4    G6      Do Grad-CAM maps fall on           E6         Pointing-game hit rate; share
+                radiologist-marked TB lesions,                of Grad-CAM energy inside
+                internally (TBX11K) and                       TB boxes and inside lung
+                externally (VinDr-CXR), and                   masks; McNemar and
+                does lung-region preprocessing                Wilcoxon tests
+                change this?
+
+
+
+RQ1 — Effect of realistic negatives
+Why necessary. Most studies use healthy-only negatives, which can inflate results and
+hide false alarms on other diseases [27], [34]; S26 trains with non-TB findings for this
+reason [58]. A Shenzhen-trained model called 36.51% of abnormal ChestX-ray8 images TB-
+related [62], and chest X-ray models are known to react to off-target findings [60].
+Experiment. E3: the same backbones trained on TBX11K as binary TB vs healthy (sick
+images removed) and as 3-class, then both evaluated on the full internal test split and on
+VinDr-CXR. Metrics. TB-vs-non-TB AUC; specificity on healthy and on sick-non-TB images
+at the threshold that gives 90% sensitivity on validation data. What answers it. How many
+extra false alarms on other diseases the binary model makes, and whether 3-class training
+removes them without losing TB sensitivity.
+
+
+RQ2 — Cross-country generalization
+Why necessary. The core gap: most studies never test on another site, and those that do,
+including S25 and S26, show drops of varying kind (G2) [57], [58]. Experiment. E4: train
+on TBX11K; test on the internal held-out split and, unchanged, on VinDr-CXR (3-class and
+TB vs non-TB), Shenzhen and Montgomery (TB vs normal). Metrics. Internal and external
+AUC, sensitivity and specificity at the threshold chosen on validation data; ΔAUC with
+bootstrap CI; acquisition-bias estimate P_Est from a model trained on pixel-shuffled
+images [59]. What answers it. The size and direction of the change per model and per
+external set, and whether it mainly hurts sensitivity (missed TB) or specificity (false
+alarms).
+
+
+                                                                                          Page 47 of 66
+RQ3 — Preprocessing and generalization
+Why necessary. Preprocessing effects have only been measured internally (G3), while
+shortcut learning from markers and borders is a known risk [21]. S25 crops the lungs and
+applies CLAHE [57] but, as far as the abstract shows, does not isolate the effect of doing
+so. Experiment. E5: the best 2 backbones from E2 with five variants (raw, CLAHE, lung
+crop, lung mask, lung crop + CLAHE), evaluated internally and on all three external sets.
+Metrics. External AUC and ΔAUC per variant; DeLong test between variants. What
+answers it. Whether lung-region preprocessing narrows the internal–external gap, by
+how much, and whether the answer is the same on all three external sets.
+
+
+RQ4 — Quantitative explainability
+Why necessary. Grad-CAM is common but almost never measured (G6): S25 and S26
+show it only as pictures [57], [58], and saliency maps can be misleading [20]. TBX11K and
+VinDr-CXR provide radiologist boxes around TB lesions, so the maps can be scored.
+Experiment. E6: Grad-CAM (and Grad-CAM++ as a check) for the best models on all TB-
+positive test images. Metrics. Pointing-game hit rate (does the map's peak fall inside a TB
+box?); share of map energy inside TB boxes; lung-energy ratio on Shenzhen and
+Montgomery, which have no boxes; McNemar test for hit rates and Wilcoxon signed-rank
+test for energy shares between whole-image and lung-region models. What answers it.
+Whether explanations point at the lesions, whether this holds on another country's data,
+and whether lung preprocessing improves it.
+
+Optional questions, only if time allows: (a) does a CNN-feature + SVM hybrid generalize
+better than end-to-end fine-tuning? The pilot hinted at this (Section 10.3). (b) Within
+TBX11K, can active and latent TB be separated? Treat (b) as exploratory, because only 212
+latent-TB images exist and there is no external set with these labels.
+
+
+15. Research Hypotheses
+Each hypothesis is stated so that an experiment can reject it. Significance level α = 0.05.
+
+
+
+
+                                                                                       Page 48 of 66
+ #      Hypothesis                   RQ    Test                     Rejected if
+
+ H1     At 90% TB sensitivity, a     RQ1   McNemar test on          No significant
+        3-class model has higher           paired predictions       specificity gain for the
+        specificity on sick-non-           (internal test and       best two backbones
+        TB images than a model             VinDr-CXR)
+        trained on TB vs healthy
+        only.
+
+ H2     For every model, TB-vs-      RQ2   Bootstrap CI of ΔAUC     The CI of ΔAUC
+        non-TB AUC on each                 per external set         includes 0 for most
+        external set is lower than                                  model–set pairs
+        on the internal TBX11K
+        test split.
+
+ H3     Lung-region                  RQ3   DeLong test on each      No significant
+        preprocessing (crop,               external set, per        improvement for the
+        mask or crop + CLAHE)              model                    best two models on at
+        gives a higher external                                     least two of the three
+        AUC than raw and                                            external sets
+        CLAHE-only images.
+
+ H4     Models trained on lung-      RQ4   McNemar (hit rate)       No significant
+        region images have a               and Wilcoxon signed-     difference on either
+        higher pointing-game hit           rank (energy share) on   dataset
+        rate and a higher share            TB-positive images of
+        of Grad-CAM energy                 TBX11K and VinDr-CXR
+        inside TB boxes than
+        whole-image models.
+
+
+The Shenzhen → Montgomery pilot (Section 10.3) is consistent with H2 and H3, but it used
+the earlier TB-vs-normal task, one run per setting and a short training schedule, so it does
+not count as a test of these hypotheses. H1 may fail if TBX11K's sick-non-TB images look
+very different from TB, in which case even a binary model would rarely confuse them; that
+would itself be a useful finding.
+
+
+16. Proposed Methodology
+The stages run in order; each one fixes something the next stage depends on.
+
+
+
+
+                                                                                          Page 49 of 66
+1. Data collection. Download TBX11K (official train + val, 8,400 labeled images, with TB
+  boxes) [27]; request VinDr-CXR through PhysioNet [28]; download Shenzhen (662)
+  and Montgomery (138) from the NLM [23]. Fallback external set: the Pakistan set [29].
+  Record source, label (healthy / sick non-TB / TB), box coordinates and patient ID
+  where available for every image in one metadata file.
+2. Data cleaning. Check every file opens; flag blank, over-exposed and low-resolution
+  images; remove exact duplicates (file hash) and near-duplicates (perceptual hash
+  confirmed by pixel correlation), within and across datasets, so that no external image
+  also appears in TBX11K. The pilot showed that perceptual hashing alone falsely
+  matched different Shenzhen patients, so confirmation is needed.
+3. Exploratory data analysis. Class balance per dataset, image sizes, intensity
+  histograms, visible markers and borders, and lung-mask area. This documents how the
+  two datasets differ before any model is trained.
+4. Train/validation/test split. TBX11K train + val is pooled and re-split 70/15/15, stratified
+  by the three classes, by patient where IDs exist, with a fixed seed and saved split files
+  (the official test labels are hidden). VinDr-CXR, Shenzhen and Montgomery are held
+  out entirely as external test sets (RQ2).
+5. Preprocessing. Grayscale; lung segmentation with a pretrained model; five variants
+   (raw, CLAHE, lung crop, lung mask, lung crop + CLAHE as in S25 [57]); resize to
+  224×224; ImageNet normalization (Section 8.3). TB boxes are transformed with the
+  same crop and resize so they stay aligned for RQ4. The same code runs for training,
+  testing and the prototype.
+6. Data augmentation. Training split only: rotation ±10°, scale 0.9–1.1,
+  brightness/contrast ±20%; no vertical flips. Kept fixed except in the optional
+  augmentation experiment.
+7. Baseline models. (a) Handcrafted features (intensity, GLCM, LBP, HOG) with SVM
+  and Random Forest; (b) a small custom CNN trained from scratch.
+8. Transfer-learning models. ResNet50, DenseNet121, EfficientNet-B0 and
+  MobileNetV3, ImageNet-pretrained, each trained with two heads: a 3-class softmax
+  head (main) and a binary TB-vs-healthy head on the healthy and TB images only (for
+  RQ1). Class-weighted loss, because TB is about 11% of TBX11K. P(TB) from the 3-class
+  head is the score for every TB-vs-non-TB metric.
+9. Hyperparameter tuning. On the validation split only: learning rate (e.g. 1e-4 vs 3e-4)
+  and number of unfrozen layers; AdamW, cosine schedule, early stopping on validation
+  AUC. The same budget for every model.
+
+
+
+
+                                                                                         Page 50 of 66
+10. Model evaluation. On the internal test split: sensitivity, specificity, precision, F1, AUC,
+    confusion matrix; 95% bootstrap CIs; three seeds; decision threshold chosen on
+    validation data.
+11. External / cross-dataset validation. Apply every trained model, unchanged, to VinDr-
+    CXR (3-class and TB vs non-TB), Shenzhen and Montgomery (TB vs normal); compute
+    the same metrics and ΔAUC per set. Thresholds are never re-tuned on external data.
+    As a check on acquisition bias, the same backbone is also trained on pixel-shuffled
+    images, and P_Est = P_Source − P_DABIS + 0.5 is reported next to the real external
+    AUC [59].
+12. Explainability. Grad-CAM (and Grad-CAM++ as a check) [16], [17] for the TB output.
+    Scored against radiologist TB boxes on TBX11K and VinDr-CXR (pointing game, energy
+    inside boxes) and against lung masks on all sets (lung-energy ratio); review of correct
+    and incorrect cases, especially missed TB and TB false alarms on sick-non-TB images.
+13. Best model selection. Choose by external AUC and sensitivity, then by size and
+    speed, not by internal accuracy alone.
+14. Web-based prototype. Streamlit app: upload a CXR, see the three class probabilities,
+    P(TB), Grad-CAM and a clear "research use only" warning.
+
+A working pipeline for stages 1–14 already exists from the pilot (code, Streamlit app and
+results), so the effort goes into running the full protocol, not building from scratch.
+
+
+17. Experimental Design
+Two method experiments (E1, E2) choose the backbones; four experiments (E3–E6)
+answer RQ1–RQ4; E7 is optional. All use the split, augmentation and training budget of
+Section 16 unless stated.
+
+
+Experiment      Purpose       Variables        Models        Data           Metrics        RQ
+
+E1 Baselines    Lower bound   Feature group;   Handcrafted   TBX11K split   Macro AUC;     Method
+                and a non-    classifier       + SVM / RF    (3-class)      TB-vs-non-
+                deep                                                        TB AUC
+                reference                                                   (95% CI),
+                                                                            sensitivity,
+                                                                            specificity
+
+
+
+
+                                                                                                Page 51 of 66
+Experiment       Purpose           Variables        Models          Data             Metrics        RQ
+
+E2 Transfer-     Choose the        Architecture;    ResNet50,       TBX11K split     As E1 +        Method
+learning         backbones         3 seeds          DenseNet121,                     DeLong
+comparison       fairly                             EfficientNet-                    test,
+                                                    B0,                              parameters,
+                                                    MobileNetV3                      inference
+                                                                                     time
+
+E3 Realistic     Effect of sick-   Binary (TB vs    Best 2 from     TBX11K           Specificity    RQ1
+negatives        non-TB images     healthy) vs 3-   E2              internal test;   on healthy
+                 in training       class training                   VinDr-CXR        and on sick-
+                                                                                     non-TB at
+                                                                                     90%
+                                                                                     sensitivity;
+                                                                                     McNemar;
+                                                                                     TB-vs-non-
+                                                                                     TB AUC
+
+E4 Cross-        Measure           Test set         All E1–E2       TBX11K →         Internal vs    RQ2
+country          generalization                     models, best    VinDr-CXR,       external
+validation                                          E5 variant      Shenzhen,        AUC,
+                                                                    Montgomery       sensitivity,
+                                                                                     specificity;
+                                                                                     ΔAUC CI;
+                                                                                     P_Est from a
+                                                                                     pixel-
+                                                                                     shuffled
+                                                                                     model [59]
+
+E5               Effect of         Raw / CLAHE /    Best 2 from     TBX11K → all     External       RQ3
+Preprocessing    preprocessing     lung crop /      E2 (+           three            AUC, ΔAUC,
+comparison       on external       lung mask /      handcrafted     external sets    DeLong test
+                 performance       lung crop +      baseline)
+                                   CLAHE
+
+E6               Check             Preprocessing    Best CNN,       TB-positive      Pointing-      RQ4
+Explainability   whether           variant          whole-image     images of        game hit
+                 models look at                     vs lung-        TBX11K test      rate, energy
+                 the lesions                        region          and VinDr-       in boxes,
+                                                                    CXR (boxes);     lung-energy
+                                                                    Shenzhen         ratio;
+                                                                    and              McNemar,
+                                                                    Montgomery       Wilcoxon;
+                                                                    (lung masks)     failure-case
+                                                                                     review
+
+
+
+
+                                                                                                         Page 52 of 66
+ Experiment     Purpose           Variables       Models        Data            Metrics     RQ
+
+ E7             Robustness of     None vs light   Best model    TBX11K → all    AUC, ΔAUC   Supports
+ Augmentation   the E2 ranking;   vs strong                     external sets               RQ2
+ (optional)     if weights are    augmentation
+                available, a
+                CheXzero
+                zero-shot
+                baseline [61]
+
+
+Run budget. E1: about 6 quick CPU runs; E2: 4 models × 3 seeds = 12 runs; E3: 2 models ×
+binary head × 3 seeds = 6 extra runs; E5: 2 models × 5 variants × 3 seeds = 30 runs; E4
+adds 2 pixel-shuffle runs; otherwise E4 and E6 reuse trained models. With about 7,100
+training images at 224×224, a run is estimated at 15–30 minutes on a free cloud GPU, so
+about 12–24 GPU-hours in total. This is an estimate to check after the first E2 run; if it is
+too slow, drop to 2 seeds in E5.
+
+Rules that keep the experiments valid: external datasets are never used for training,
+tuning or threshold selection; all choices are made on the TBX11K validation split; seeds
+and split files are saved; any image found in both TBX11K and an external set is removed
+from the external set.
+
+
+18. Evaluation Metrics
+For the main TB-vs-non-TB endpoint: TP = TB correctly detected; FN = TB missed; TN =
+non-TB image (healthy or other disease) correctly cleared; FP = non-TB image flagged as
+TB. Specificity is reported separately for healthy and for sick-non-TB images. For the 3-
+class task, the same metrics are computed per class and macro-averaged.
+
+
+ Metric             Formula                                    What it means for TB screening
+
+ Accuracy           (TP + TN) / all                            Share of all images classified
+                                                               correctly
+
+ Precision          TP / (TP + FP)                             Of those flagged as TB, how many
+                                                               really have TB
+
+ Recall /           TP / (TP + FN)                             Share of TB cases caught; low =
+ Sensitivity                                                   missed patients who keep
+                                                               spreading TB
+
+
+
+
+                                                                                                 Page 53 of 66
+ Metric            Formula                                 What it means for TB screening
+
+ Specificity       TN / (TN + FP)                          Share of healthy people correctly
+                                                           cleared; low = unnecessary
+                                                           confirmatory tests
+
+ F1-score          2 × Precision × Recall / (Precision +   Balance of precision and recall
+                   Recall)
+
+ ROC-AUC           Area under the sensitivity vs (1 −      Ranking quality across all
+                   specificity) curve                      thresholds; 0.5 = chance, 1.0 =
+                                                           perfect
+
+ Confusion         TP, FN, FP, TN counts                   Shows exactly which errors occur
+ matrix
+
+
+
+Why accuracy alone is not enough
+Accuracy depends on the class balance. If 10% of a screened population has TB, a model
+that calls everyone "normal" scores 90% accuracy while missing every case. This is not
+hypothetical: in the pilot, a model trained on raw Shenzhen images called every
+Montgomery image normal (sensitivity 0; Section 10.3). Accuracy also hides which error
+occurs, while WHO's triage target is defined directly on sensitivity and specificity (≥90%
+and ≥70%) [4]. Finally, test sets in TB studies are small (95 internal and 138 external
+images in the pilot; Montgomery stays at 138 in the main study), so every metric needs a
+confidence interval.
+
+
+Recommended metrics
+    Primary: ROC-AUC with 95% bootstrap CI (threshold-independent, comparable
+    across models), and sensitivity at a threshold chosen on validation data to target
+    ≥90% sensitivity.
+    Secondary: specificity at that threshold, F1, precision, accuracy, confusion matrix.
+    Statistical tests: DeLong test for AUC differences; bootstrap CI for ΔAUC (internal vs
+    external); McNemar test for paired specificity (RQ1) and pointing-game hits (RQ4);
+    Wilcoxon signed-rank test for energy shares (RQ4). Explanation metrics: pointing-
+    game hit rate (peak of the map inside a TB box), share of map energy inside TB boxes,
+    and lung-energy ratio.
+    Practical: model size and inference time per image (relevant for low-resource
+    deployment).
+
+
+
+                                                                                             Page 54 of 66
+19. Expected Contributions
+This is a comparative and experimental study, not a new-algorithm study. It does not
+propose a new architecture. Its value lies in answering open questions with a careful,
+reproducible protocol.
+
+
+Scientific contribution
+    Evidence, with confidence intervals, on how much a TB-versus-other-disease
+    classifier trained on TBX11K loses on data from Vietnam, another Chinese hospital and
+    the USA, and whether the loss is in sensitivity or specificity (RQ2); and on how many
+    false alarms on other diseases are avoided by training with sick-non-TB images (RQ1).
+    Evidence on whether lung-region preprocessing reduces that loss, which no reviewed
+    study tested externally for this task (RQ3, claim C1).
+    A quantitative check, against radiologist TB boxes, of whether Grad-CAM points at TB
+    lesions on internal and external data, and whether preprocessing changes this (RQ4,
+    claim C2).
+
+
+Methodological contribution
+    A fair evaluation protocol for TB CXR models: realistic negatives, patient-level splits,
+    duplicate checks across datasets, untouched external test sets from three countries,
+    multiple seeds, CIs and significance tests.
+    Simple, reusable measures of explanation quality (pointing game against TB boxes,
+    box-energy share, lung-energy ratio) that other projects can apply.
+
+
+Practical contribution
+    Open code, split files and trained models that others can reproduce.
+    A Streamlit prototype that shows prediction, confidence and Grad-CAM for an
+    uploaded X-ray, for demonstration and teaching. It is not a clinical tool.
+
+
+What this study does not claim
+It does not claim to be the first, state-of-the-art accuracy, clinical readiness, or results
+that transfer to children, to TB type or severity, or to populations beyond the datasets
+tested. Findings should be presented as evidence on these public datasets, to be
+confirmed on larger and local data, for example from Bangladesh.
+
+
+
+
+                                                                                          Page 55 of 66
+20. Final Research Framework
+Each step answers a question raised by the step before it.
+
+ 1. Problem — TB kills over 1.2 million people a year and about one in five cases goes
+    undiagnosed [1]. This raises the question: can screening be scaled?
+ 2. Background — WHO recommends CXR with CAD for adult screening [3], and deep
+    learning makes CAD possible (Sections 1–4). So: how well do existing models work?
+ 3. Existing research — 24 studies, from handcrafted features to transformers and
+    hybrids (Section 5). So: how do they compare?
+ 4. Related work comparison — high single-dataset accuracy, but different data, splits
+    and metrics (Section 6). So: what is weak?
+ 5. Research limitations — few external tests, accuracy-only reporting, qualitative XAI,
+    unclear splits (Section 10). So: which weaknesses are real gaps?
+ 6. Research gap — generalization, preprocessing effects on generalization, fair
+    comparison, quantitative explainability (Section 11). So: what exactly is unknown?
+ 7. Research problem — which models and preprocessing generalize across hospitals,
+    and do explanations focus on the lungs (Section 12). So: what must be answered?
+ 8. Research questions — RQ1–RQ4, one per genuine gap (Section 14). So: what will be
+    done?
+ 9. Objectives — O1–O6 (Section 13). So: how?
+10. Methodology — 14-stage pipeline (Section 16). So: which runs?
+11. Experiments — E1–E5 (+E6), each tied to an RQ (Section 17). So: how is success
+    judged?
+12. Evaluation — AUC and sensitivity with CIs, DeLong and Wilcoxon tests (Section 18).
+    So: what was found?
+13. Results — one results table per RQ, with internal and external columns. So: what does
+    it mean?
+14. Discussion — compare with S5, S7, S24; explain failure cases with Grad-CAM; state
+    limitations. So: what is the takeaway?
+15. Conclusion — answer RQ1–RQ4 directly, state what is and is not supported, and
+    propose next steps (larger and local data, confirmed labels).
+
+
+
+
+                                                                                     Page 56 of 66
+21. Supervisor Feedback Mapping
+
+Supervisor feedback            Where addressed      What was added
+
+1. Need background study       Sections 1–4         TB burden from WHO 2025
+                                                    data; diagnosis vs screening;
+                                                    role of CXR and WHO's CAD
+                                                    recommendation; real-world
+                                                    CAD evaluations; ML, CNNs,
+                                                    transfer learning,
+                                                    architectures, ViT, hybrids,
+                                                    foundation models;
+                                                    explainability methods and
+                                                    their limits
+
+2. Compare with related work   Sections 5–7, 10     Documented search strategy;
+                                                    24 studies with verified DOIs
+                                                    and SJR quartiles; data-
+                                                    extraction table; comparison
+                                                    table; critical comparison on 10
+                                                    dimensions (A–J); figure of
+                                                    internal vs external AUCs;
+                                                    dataset and preprocessing
+                                                    analysis; pilot evidence
+
+3. Gap analysis                Section 11           8 gap categories, each with
+                                                    cross-study evidence, why it
+                                                    matters and how the project
+                                                    addresses it; explicit
+                                                    separation of genuine research
+                                                    gaps (G1–G3, G5, G6) from
+                                                    partial gaps (G4, G8) and a
+                                                    project feature (G7)
+
+4. RQ design                   Sections 12–15, 17   Problem statement (formal and
+                                                    simple); objectives; 4 RQs,
+                                                    each with gap → question →
+                                                    method → evaluation; 4
+                                                    testable hypotheses;
+                                                    experiments E1–E5 mapped to
+                                                    RQs
+
+
+
+
+                                                                               Page 57 of 66
+ Supervisor feedback             Where addressed               What was added
+
+ 5. Round 2: pick a specific     Section 0; Sections 11–17,    Task fixed as TB vs other lung
+ task, name the datasets, test   19 revised                    disease (healthy / sick non-TB /
+ on a second dataset, add                                      TB), with TB vs non-TB as the
+ explainability, check S25 and                                 main endpoint; TBX11K for
+ S26                                                           development; VinDr-CXR,
+                                                               Shenzhen and Montgomery as
+                                                               untouched external sets;
+                                                               novelty narrowed to claims C1
+                                                               (lung preprocessing and cross-
+                                                               country performance) and C2
+                                                               (Grad-CAM scored against TB
+                                                               boxes); S25 and S26 added
+                                                               with verified DOIs and SJR Q1
+
+ 6. Round 3: three further       Section 0.5; RQ1, RQ2,        Each paper analyzed for
+ papers to check (shortcut       Gap 2, Sections 3.6, 16, 17   relevance; pixel-shuffle
+ learning, counterfactual                                      acquisition-bias check added
+ editing, zero-shot models)                                    to E4; off-target-shortcut
+                                                               evidence added to RQ1;
+                                                               CheXzero as background and
+                                                               an optional baseline; two
+                                                               further TB papers found (S30,
+                                                               S31). Task, datasets and RQs
+                                                               unchanged
+
+
+
+
+22. References
+IEEE style. DOIs, authors, volumes and pages were verified against Crossref (Ref. [23] via
+PubMed) on 7–8 Oct 2026. References are numbered by topic; in the final thesis, let a
+reference manager (Zotero or Mendeley) renumber them in order of first citation. Refs.
+[13], [15] and [19] are conference papers without DOIs.
+
+[1] World Health Organization, "Global gains in tuberculosis response endangered by
+funding challenges" (Global Tuberculosis Report 2025 release), Nov. 12, 2025. [Online].
+Available: https://www.who.int/news/item/12-11-2025-global-gains-in-tuberculosis-
+response-endangered-by-funding-challenges
+
+[2] World Health Organization, "Tuberculosis," fact sheet. [Online]. Available:
+https://www.who.int/news-room/fact-sheets/detail/tuberculosis (accessed Oct. 8, 2026).
+
+
+
+                                                                                          Page 58 of 66
+[3] World Health Organization, WHO Consolidated Guidelines on Tuberculosis: Module 2:
+Screening – Systematic Screening for Tuberculosis Disease. Geneva, Switzerland: WHO,
+2021. [Online]. Available: https://www.who.int/publications/i/item/9789240022676
+
+[4] Z. Z. Qin et al., "Tuberculosis detection from chest x-rays for triaging in a high
+tuberculosis-burden setting: an evaluation of five artificial intelligence algorithms," The
+Lancet Digital Health, vol. 3, no. 9, pp. e543–e554, 2021, doi: 10.1016/S2589-7500(21)00116-3.
+
+[5] A. J. Codlin et al., "Independent evaluation of 12 artificial intelligence solutions for the
+detection of tuberculosis," Scientific Reports, vol. 11, no. 1, Art. no. 23895, 2021, doi:
+10.1038/s41598-021-03265-0.
+
+[6] S. Jaeger et al., "Automatic Tuberculosis Screening Using Chest Radiographs," IEEE
+Transactions on Medical Imaging, vol. 33, no. 2, pp. 233–245, 2014, doi:
+10.1109/TMI.2013.2284099.
+
+[7] P. Lakhani and B. Sundaram, "Deep Learning at Chest Radiography: Automated
+Classification of Pulmonary Tuberculosis by Using Convolutional Neural Networks,"
+Radiology, vol. 284, no. 2, pp. 574–582, 2017, doi: 10.1148/radiol.2017162326.
+
+[8] F. Pasa, V. Golkov, F. Pfeiffer, D. Cremers, and D. Pfeiffer, "Efficient Deep Network
+Architectures for Fast Chest X-Ray Tuberculosis Screening and Visualization," Scientific
+Reports, vol. 9, no. 1, Art. no. 6268, 2019, doi: 10.1038/s41598-019-42557-4.
+
+[9] S. Rajaraman and S. K. Antani, "Modality-Specific Deep Learning Model Ensembles
+Toward Improving TB Detection in Chest Radiographs," IEEE Access, vol. 8, pp. 27318–
+27326, 2020, doi: 10.1109/ACCESS.2020.2971257.
+
+[10] T. Rahman et al., "Reliable Tuberculosis Detection Using Chest X-Ray With Deep
+Learning, Segmentation and Visualization," IEEE Access, vol. 8, pp. 191586–191601, 2020,
+doi: 10.1109/ACCESS.2020.3031384.
+
+[11] K. He, X. Zhang, S. Ren, and J. Sun, "Deep Residual Learning for Image Recognition," in
+2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2016, pp. 770–
+778, doi: 10.1109/CVPR.2016.90.
+
+[12] G. Huang, Z. Liu, L. van der Maaten, and K. Q. Weinberger, "Densely Connected
+Convolutional Networks," in 2017 IEEE Conference on Computer Vision and Pattern
+Recognition (CVPR), 2017, pp. 2261–2269, doi: 10.1109/CVPR.2017.243.
+
+[13] M. Tan and Q. V. Le, "EfficientNet: Rethinking model scaling for convolutional neural
+networks," in Proceedings of the 36th International Conference on Machine Learning
+(ICML), PMLR vol. 97, 2019, pp. 6105–6114. (No DOI.)
+
+
+
+
+                                                                                             Page 59 of 66
+[14] A. Howard et al., "Searching for MobileNetV3," in 2019 IEEE/CVF International
+Conference on Computer Vision (ICCV), 2019, pp. 1314–1324, doi: 10.1109/ICCV.2019.00140.
+
+[15] A. Dosovitskiy et al., "An image is worth 16x16 words: Transformers for image
+recognition at scale," in International Conference on Learning Representations (ICLR),
+2021. (No DOI.)
+
+[16] R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh, and D. Batra, "Grad-CAM:
+Visual Explanations from Deep Networks via Gradient-Based Localization," International
+Journal of Computer Vision, vol. 128, no. 2, pp. 336–359, 2020, doi: 10.1007/s11263-019-
+01228-7.
+
+[17] A. Chattopadhay, A. Sarkar, P. Howlader, and V. N. Balasubramanian, "Grad-CAM++:
+Generalized Gradient-Based Visual Explanations for Deep Convolutional Networks," in
+2018 IEEE Winter Conference on Applications of Computer Vision (WACV), 2018, pp. 839–
+847, doi: 10.1109/WACV.2018.00097.
+
+[18] M. T. Ribeiro, S. Singh, and C. Guestrin, "'Why should I trust you?': Explaining the
+predictions of any classifier," in Proceedings of the 22nd ACM SIGKDD International
+Conference on Knowledge Discovery and Data Mining, 2016, pp. 1135–1144, doi:
+10.1145/2939672.2939778.
+
+[19] S. M. Lundberg and S.-I. Lee, "A unified approach to interpreting model predictions," in
+Advances in Neural Information Processing Systems 30 (NeurIPS), 2017, pp. 4765–4774.
+(No DOI.)
+
+[20] N. Arun et al., "Assessing the Trustworthiness of Saliency Maps for Localizing
+Abnormalities in Medical Imaging," Radiology: Artificial Intelligence, vol. 3, no. 6, Art. no.
+e200267, 2021, doi: 10.1148/ryai.2021200267.
+
+[21] A. J. DeGrave, J. D. Janizek, and S.-I. Lee, "AI for radiographic COVID-19 detection
+selects shortcuts over signal," Nature Machine Intelligence, vol. 3, no. 7, pp. 610–619, 2021,
+doi: 10.1038/s42256-021-00338-7.
+
+[22] J. R. Zech, M. A. Badgeley, M. Liu, A. B. Costa, J. J. Titano, and E. K. Oermann, "Variable
+generalization performance of a deep learning model to detect pneumonia in chest
+radiographs: A cross-sectional study," PLOS Medicine, vol. 15, no. 11, Art. no. e1002683,
+2018, doi: 10.1371/journal.pmed.1002683.
+
+[23] S. Jaeger et al., "Two public chest X-ray datasets for computer-aided screening of
+pulmonary diseases," Quantitative Imaging in Medicine and Surgery, vol. 4, no. 6, pp. 475–
+477, 2014, doi: 10.3978/j.issn.2223-4292.2014.11.20. Open access:
+https://pmc.ncbi.nlm.nih.gov/articles/PMC4256233/
+
+
+
+                                                                                            Page 60 of 66
+[24] S. Candemir et al., "Lung Segmentation in Chest Radiographs Using Anatomical
+Atlases With Nonrigid Registration," IEEE Transactions on Medical Imaging, vol. 33, no. 2,
+pp. 577–590, 2014, doi: 10.1109/TMI.2013.2290491.
+
+[25] S. Stirenko et al., "Chest X-Ray Analysis of Tuberculosis by Deep Learning with
+Segmentation and Augmentation," in 2018 IEEE 38th International Conference on
+Electronics and Nanotechnology (ELNANO), 2018, pp. 422–428, doi:
+10.1109/ELNANO.2018.8477564.
+
+[26] X. Wang, Y. Peng, L. Lu, Z. Lu, M. Bagheri, and R. M. Summers, "ChestX-Ray8: Hospital-
+Scale Chest X-Ray Database and Benchmarks on Weakly-Supervised Classification and
+Localization of Common Thorax Diseases," in 2017 IEEE Conference on Computer Vision
+and Pattern Recognition (CVPR), 2017, pp. 3462–3471, doi: 10.1109/CVPR.2017.369.
+
+[27] Y. Liu, Y.-H. Wu, S.-C. Zhang, L. Liu, M. Wu, and M.-M. Cheng, "Revisiting Computer-
+Aided Tuberculosis Diagnosis," IEEE Transactions on Pattern Analysis and Machine
+Intelligence, vol. 46, no. 4, pp. 2316–2332, 2024, doi: 10.1109/tpami.2023.3330825.
+
+[28] H. Q. Nguyen et al., "VinDr-CXR: An open dataset of chest X-rays with radiologist’s
+annotations," Scientific Data, vol. 9, no. 1, Art. no. 429, 2022, doi: 10.1038/s41597-022-01498-
+w.
+
+[29] S. Kiran and I. Jabeen, "Dataset of tuberculosis chest X-rays images," Mendeley Data,
+version 2, 2024, doi: 10.17632/8j2g3csprk.2.
+
+[30] A. S. Tejani et al., "Checklist for Artificial Intelligence in Medical Imaging (CLAIM):
+2024 Update," Radiology: Artificial Intelligence, vol. 6, no. 4, Art. no. e240300, 2024, doi:
+10.1148/ryai.240300.
+
+[31] I. I. Shuaibu, M. A. Khan, D. Alkhamis, and A. Alkhamis, "Geographic domain shift
+precipitates divergent failure modes in deep learning–based tuberculosis screening: a
+multi-national external validation study," medRxiv (preprint), 2026, doi:
+10.64898/2026.01.17.26344327.
+
+[32] C.-H. Wang et al., "Deep Learning–based Diagnosis of Pulmonary Tuberculosis on
+Chest X-ray in the Emergency Department: A Retrospective Study," Journal of Imaging
+Informatics in Medicine, vol. 37, no. 2, pp. 589–600, 2024, doi: 10.1007/s10278-023-00952-4.
+
+[33] A. García Seco de Herrera et al., "Ensemble deep learning architectures for detecting
+pulmonary tuberculosis in chest X-rays," Scientific Reports, vol. 16, no. 1, Art. no. 1242,
+2026, doi: 10.1038/s41598-025-30792-x.
+
+
+
+
+                                                                                           Page 61 of 66
+[34] C.-F. Chen et al., "A deep learning-based algorithm for pulmonary tuberculosis
+detection in chest radiography," Scientific Reports, vol. 14, no. 1, Art. no. 14917, 2024, doi:
+10.1038/s41598-024-65703-z.
+
+[35] K. P. Karule et al., "Leveraging transfer learning techniques for automated
+tuberculosis classification on chest X-rays," Indian Journal of Tuberculosis, vol. 72, pp.
+S123–S130, 2025, doi: 10.1016/j.ijtb.2025.11.015.
+
+[36] T. Rahman et al., "TB-CXRNet: Tuberculosis and Drug-Resistant Tuberculosis
+Detection Technique Using Chest X-ray Images," Cognitive Computation, vol. 16, no. 3, pp.
+1393–1412, 2024, doi: 10.1007/s12559-024-10259-3.
+
+[37] K. Kantipudi, V. Bui, H. Yu, F. Y. M. Lure, S. Jaeger, and Z. R. Yaniv, "Semantic
+segmentation of TB in chest x-rays: a new dataset and generalization evaluation," in
+Medical Imaging 2025: Computer-Aided Diagnosis, 2025, doi: 10.1117/12.3047222.
+
+[38] M. Irhamsyah et al., "TBNet: A Chest X-Ray Classifier Supporting Image Segmentation
+With Self-Attention Mechanism for Secondary Tuberculosis Detection," IEEE Access, vol.
+13, pp. 197580–197598, 2025, doi: 10.1109/access.2025.3634678.
+
+[39] A. Nadal-Martínez, L. Talavera-Martínez, M. Munar, and M. González-Hidalgo, "Lung
+Disease Classification Using Deep Learning and ROI-Based Chest X-Ray Images,"
+Technologies, vol. 14, no. 1, Art. no. 1, 2025, doi: 10.3390/technologies14010001.
+
+[40] P. Visu, V. Sathiya, P. Ajitha, and R. Surendran, "Enhanced swin transformer based
+tuberculosis classification with segmentation using chest X-ray," Journal of X-Ray Science
+and Technology, vol. 33, no. 1, pp. 167–186, 2025, doi: 10.1177/08953996241300018.
+
+[41] L. Eisentraut, C. Mai, J. Hosch, A. Benecke, P. Penava, and R. Buettner, "Deep Learning-
+Based Detection of Tuberculosis Using a Gaussian Chest X-Ray Image Filter as a Software
+Lens," IEEE Access, vol. 13, pp. 36065–36081, 2025, doi: 10.1109/access.2025.3544923.
+
+[42] E. Mahamud, N. Fahad, M. Assaduzzaman, S. M. Zain, K. O. M. Goh, and M. K. Morol,
+"An explainable artificial intelligence model for multiple lung diseases classification from
+chest X-ray images using fine-tuned transfer learning," Decision Analytics Journal, vol. 12,
+Art. no. 100499, 2024, doi: 10.1016/j.dajour.2024.100499.
+
+[43] K. Vanitha, T. R. Mahesh, V. V. Kumar, and S. Guluwadi, "Enhanced tuberculosis
+detection using Vision Transformers and explainable AI with a Grad-CAM approach on
+chest X-rays," BMC Medical Imaging, vol. 25, no. 1, Art. no. 96, 2025, doi: 10.1186/s12880-025-
+01630-3.
+
+
+
+
+                                                                                            Page 62 of 66
+[44] E. Kotei and R. Thirunavukarasu, "Tuberculosis Detection From Chest X-Ray Image
+Modalities Based on Transformer and Convolutional Neural Network," IEEE Access, vol. 12,
+pp. 97417–97427, 2024, doi: 10.1109/access.2024.3428446.
+
+[45] V. Lokunde et al., "Class-attention pooling and token sparsity based vision
+transformers for chest X-ray interpretation," Scientific Reports, vol. 16, no. 1, Art. no. 8035,
+2026, doi: 10.1038/s41598-026-37109-6.
+
+[46] G. Siddharth, A. Ambekar, and N. Jayakumar, "Enhanced CoAtNet based hybrid deep
+learning architecture for automated tuberculosis detection in human chest X-rays," BMC
+Medical Imaging, vol. 25, no. 1, Art. no. 379, 2025, doi: 10.1186/s12880-025-01901-z.
+
+[47] M. Owda, A. Abumihsan, A. Y. Owda, and M. Abumohsen, "A Lightweight Hybrid Deep
+Learning Model for Tuberculosis Detection from Chest X-Rays," Diagnostics, vol. 15, no. 24,
+Art. no. 3216, 2025, doi: 10.3390/diagnostics15243216.
+
+[48] K. Boyina, G. M. Reddy, G. Akshita, R. P. Singh, P. Kumar, and P. Duraisamy, "Detection
+and Analysis of Tuberculosis Disease from Chest X-Ray (CXR) Images using Machine
+Learning and Deep Learning Techniques," in 2024 3rd International Conference for
+Innovation in Technology (INOCON), 2024, pp. 1–6, doi: 10.1109/inocon60754.2024.10511723.
+
+[49] A. S. M. Nabil et al., "An automated tuberculosis detection approach using deep
+learning and machine learning techniques from chest X-ray images: a step towards
+effective diagnosis," Polish Journal of Radiology, vol. 91, no. 1, pp. 46–55, 2026, doi:
+10.5114/pjr/213688.
+
+[50] A. A. Alsulami et al., "Improving Tree-Based Lung Disease Classification from Chest X-
+Ray Images Using Deep Feature Representations," Bioengineering, vol. 13, no. 3, Art. no.
+267, 2026, doi: 10.3390/bioengineering13030267.
+
+[51] S. U. Amin, S. Taj, A. Hussain, and S. Seo, "An automated chest X-ray analysis for
+COVID-19, tuberculosis, and pneumonia employing ensemble learning approach,"
+Biomedical Signal Processing and Control, vol. 87, Art. no. 105408, 2024, doi:
+10.1016/j.bspc.2023.105408.
+
+[52] S. M. Mahin et al., "From Pneumonia to Multi-Disease: Interpretable and Uncertainty-
+Aware Semi-Supervised Learning Strategies for Chest X-Ray Classification," IEEE Access,
+vol. 14, pp. 127532–127551, 2026, doi: 10.1109/access.2026.3722370.
+
+[53] Z. Yang, X. Xu, J. Zhang, G. Wang, M. K. Kalra, and P. Yan, "Chest X-Ray Foundation
+Model With Global and Local Representations Integration," IEEE Transactions on Medical
+Imaging, vol. 44, no. 12, pp. 4787–4799, 2025, doi: 10.1109/tmi.2025.3581907.
+
+
+
+
+                                                                                           Page 63 of 66
+[54] C.-Y. Ou et al., "Deep Learning-Based Classification and Semantic Segmentation of
+Lung Tuberculosis Lesions in Chest X-ray Images," Diagnostics, vol. 14, no. 9, Art. no. 952,
+2024, doi: 10.3390/diagnostics14090952.
+
+[55] S. Khumang, S. Kansomkeat, W. Tanomkiat, and S. Intajag, "Tuberculosis Lesion
+Segmentation Improvement in X-Ray Images Using Contextual Background Label," IEEE
+Access, vol. 13, pp. 36611–36625, 2025, doi: 10.1109/access.2025.3532631.
+
+[56] J. Ko, S. Park, and H. G. Woo, "Optimization of vision transformer-based detection of
+lung diseases from chest X-ray images," BMC Medical Informatics and Decision Making,
+vol. 24, no. 1, Art. no. 191, 2024, doi: 10.1186/s12911-024-02591-3.
+
+[57] D. Capellán-Martín et al., "Multi-view deep learning framework for the detection of
+chest X-rays compatible with pediatric pulmonary tuberculosis," Nature Communications,
+vol. 16, no. 1, Art. no. 9170, 2025, doi: 10.1038/s41467-025-64391-1.
+
+[58] P. Munjal et al., "Population-scale cross-sectional observational study for AI-powered
+TB screening on one million CXRs," npj Digital Medicine, vol. 8, no. 1, Art. no. 418, 2025, doi:
+10.1038/s41746-025-01832-7.
+
+[59] C. Ong Ly et al., "Shortcut learning in medical AI hinders generalization: method for
+estimating AI model generalization without external data," npj Digital Medicine, vol. 7, no. 1,
+Art. no. 124, 2024, doi: 10.1038/s41746-024-01118-4.
+
+[60] L. H. Cooke et al., "RoentMod: a synthetic chest X-ray modification model to identify
+and correct image interpretation model shortcuts," npj Digital Medicine, vol. 9, no. 1, Art.
+no. 324, 2026, doi: 10.1038/s41746-026-02497-6.
+
+[61] E. Tiu, E. Talius, P. Patel, C. P. Langlotz, A. Y. Ng, and P. Rajpurkar, "Expert-level
+detection of pathologies from unannotated chest X-ray images via self-supervised
+learning," Nature Biomedical Engineering, vol. 6, no. 12, pp. 1399–1406, 2022, doi:
+10.1038/s41551-022-00936-9.
+
+[62] S. Sathitratanacheewin, P. Sunanta, and K. Pongpirul, "Deep learning for automated
+classification of tuberculosis-related chest X-Ray: dataset distribution shift limits
+diagnostic performance generalizability," Heliyon, vol. 6, no. 8, Art. no. e04614, 2020, doi:
+10.1016/j.heliyon.2020.e04614.
+
+[63] A. Bilal, "Auditing class-conditional acquisition confounding across five open
+tuberculosis chest X-ray corpora," medRxiv (preprint), 2026, doi:
+10.64898/2026.08.14.26360390.
+
+
+
+
+                                                                                              Page 64 of 66
+What I should do next
+A four-week plan, revised for the round-2 scope. Request VinDr-CXR access on day 1,
+because it is the only step that depends on someone else.
+
+
+Week 1 — Request access, read, prepare data
+   Request VinDr-CXR access on PhysioNet (credentialing and data-use agreement)
+   [28]. If it is not granted by the end of Week 2, switch to the fallback in Section 0.2.
+   Read in full, in this order: S25 [57], S26 [58], TBX11K [27], Kotei S10 [44], Chen S8 [34],
+   Qin S5 [4], Shuaibu S24 [31], Arun [20], DeGrave [21]. For S25 and S26, confirm
+   whether they ablate preprocessing or measure Grad-CAM; if either does, narrow C1
+   or C2.
+   Replace every "Not stated" cell in Tables 5.3 and 6.1 with what the full text says, or
+   "Not reported in the paper" if it is truly missing.
+   Download TBX11K (check the licence on the official page), Shenzhen and
+   Montgomery; run cleaning and the cross-dataset duplicate check; save the TBX11K
+   70/15/15 split files.
+   Code changes: keep the three TBX11K labels (the current loader maps sick to 0); add a
+   3-class head; load and transform TB boxes with the images.
+   Exploratory data analysis: class balance, image sizes, markers and borders per
+   dataset, TB box sizes.
+   Read S31 (Bilal preprint) [63] and S27 (Ong Ly) [59] in full. Check that S31 does not
+   already test lung preprocessing across countries; set up the pixel-shuffle code from
+   S27's public repository.
+
+
+Week 2 — Baselines, backbones and realistic negatives (E1–E3, RQ1)
+   E1: handcrafted features + SVM/RF on the 3-class task.
+   E2: ResNet50, DenseNet121, EfficientNet-B0, MobileNetV3, 3 seeds each, on a free
+   Kaggle or Colab GPU; keep the best 2.
+   E3: binary (TB vs healthy) vs 3-class training for the best 2; specificity on healthy and
+   on sick-non-TB at 90% sensitivity; McNemar test.
+   Report AUC with 95% CI, sensitivity and specificity at the validation-chosen
+   threshold, and DeLong tests.
+
+
+
+
+                                                                                         Page 65 of 66
+Week 3 — Generalization, preprocessing and explainability (E4–E6, RQ2–RQ4)
+   E5: best 2 models × 5 preprocessing variants (raw, CLAHE, lung crop, lung mask, lung
+   crop + CLAHE).
+   E4: every model, unchanged, on VinDr-CXR, Shenzhen and Montgomery; ΔAUC with
+   bootstrap CI per set.
+   E6: Grad-CAM on TB-positive images; pointing game and energy in boxes on TBX11K
+   and VinDr-CXR; lung-energy ratio on Shenzhen and Montgomery; save 10 failure cases
+   with heatmaps.
+   Update the Streamlit prototype to show the three class probabilities and the final
+   model.
+
+
+Week 4 — Validate the gaps, finalize RQs, write
+   Gap validation: re-run the searches listed in Section 0.3. If a paper already answers C1
+   or C2, narrow that claim or replace the RQ before the meeting.
+   Meet your supervisor with Sections 0, 11 and 14; agree the task, datasets, RQs and
+   hypotheses.
+   Write the proposal: Introduction (Sections 1–2), Literature review (Sections 3–7, 10–11),
+   Problem, objectives and RQs (Sections 0, 12–15), Methodology (Sections 16–18),
+   Expected contributions (Section 19).
+   Fill in the CLAIM 2024 checklist [30] as an appendix; import the references into
+   Zotero and renumber them in order of first citation.
+
+
+
+
+                                                                                      Page 66 of 66
+

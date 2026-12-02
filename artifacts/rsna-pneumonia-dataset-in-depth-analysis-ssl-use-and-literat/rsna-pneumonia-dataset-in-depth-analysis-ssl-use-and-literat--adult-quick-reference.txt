@@ -1,0 +1,206 @@
+RSNA Pneumonia — adult quick reference
+Everything you need to build and defend an adult lung-opacity classifier or detector on
+this dataset, on one page. Numbers are for adults (age ≥ 18 in the NIH v2020 CSV) unless
+marked.
+
+
+
+1. What it is
+   30,000 frontal chest X-rays from NIH ChestX-ray14 (one hospital, the NIH Clinical
+   Center, 1992–2015). In 2018, 18 radiologists from RSNA and STR relabelled them for
+   pneumonia-like lung opacity, with boxes (Shih et al. 2019, Radiology: AI 1(1):e180041).
+   Images: DICOM, 1024×1024, 8-bit grayscale (downsampled from NIH PNGs). The
+   header holds age, sex and view (AP/PA).
+   What the label means: an opacity a radiologist thinks may be pneumonia. There is no
+   clinical history, lab result or microbiology behind it. Call the task "lung opacity
+   detection", not "pneumonia diagnosis".
+
+
+2. Adult numbers
+
+ Item                              Value
+
+ Images / patients (adults)        28,489 / 11,696; 1,511 child images removed
+
+ Final labels                      Lung Opacity 6,618 · Normal 9,265 · Not Normal
+                                   12,315 · no label 291
+
+ Binary task (Opacity vs Normal)   15,883 images, 8,718 patients, 41.7% opacity
+
+ View                              Opacity 77% AP · Normal 18% AP · Not Normal 49%
+                                   AP
+
+ Opacity rate by view              AP 75.5% · PA 16.8%
+
+ Age / sex                         mean 48.6 (18–92); 56–58% male in every class; sex
+                                   has no effect
+
+ Boxes                             10,601 on the 6,618 opacity images
+
+ How images were read              23,238 by one reader · 4,273 by three · 687 by two;
+                                   2,888 binary-task images are triple-read
+
+
+
+
+                                                                                         Page 1 of 5
+ Item                               Value
+
+ Images per patient                 median 1, maximum 75; 39% of patients have 2+
+
+
+Your two pipelines count slightly differently: the data-prep notebook (DICOM ages,
+duplicates removed) has 15,912 binary images; the Kaggle-file notebook has 14,016,
+because the 3,000 Kaggle test images are missing there.
+
+
+3. Files and how to join them
+
+ File                                              Use
+
+ Images zip (4.0 GB, 30,000 DICOMs)                pixels
+
+  pneumonia-challenge-annotations-                 labels and boxes; use only the label group
+ adjudicated-kaggle_2018.json                      "Calculated"
+
+  pneumonia-challenge-dataset-                      subset_img_id (= Kaggle patientId , one
+ mappings_2018.json                                per image) → img_id (NIH file name) →
+                                                   NIH patient = first 8 characters
+
+  Data_Entry_2017_v2020.csv (NIH)                  age, sex, view, follow-up number, original
+                                                   size and pixel spacing; join on img_id
+
+
+The Kaggle patientId is one per image, not per patient. Always group by the NIH
+patient ID.
+
+
+4. Labels
+
+ Calculated label (labelId)   Meaning                            Use
+
+ Lung Opacity ( L_v8n )       opacity suggestive of              positive class; boxes for
+                              pneumonia; one row per box         detection
+
+ No Lung Opacity / Not        another abnormality, or an         leave out of the binary task;
+ Normal ( L_yd0 )             opacity a single reader rated      SSL unlabelled pool
+                              low probability
+
+ Normal ( L_o8w )             no abnormality                     negative class
+
+
+
+
+                                                                                             Page 2 of 5
+   Box format: data.x , data.y (top-left corner), data.width , data.height , in pixels
+   of the 1024² image. Multiply by 0.5 for a 512 cache, and apply the same crop as the
+   image.
+   Two labelling regimes. Single read (82%): one RSNA reader; a low-probability opacity
+   becomes Not Normal. Triple read: any one High or Medium opacity vote gives Opacity,
+   and the boxes are the intersection of the readers' boxes.
+   Label quality: Fleiss κ 0.51. A single reader catches 58% of the opacities a three-
+   reader panel finds (specificity 0.97). The six single readers call 28–57% of their
+   images opacity. Normal is clean (3% hidden opacities); Not Normal is mixed (about
+   30% hidden opacities).
+
+
+5. Detection (boxes)
+
+ Item                           Value
+
+ Boxes per opacity image        1: 2,833 · 2: 3,611 · 3: 150 · 4: 24 (56% bilateral)
+
+ Box size                       median 214 × 289 px (w × h at 1024); smallest about
+                                40 px
+
+ Box area, share of image       median 5.9% (5th–95th percentile 1.6–17%)
+
+ Single- vs triple-read boxes   median 6.5% vs 3.8%: triple-read boxes are
+                                intersections
+
+ Agreement ceiling              two expert readers' boxes: median IoU 0.41; only
+                                36% reach IoU ≥ 0.5
+
+ Metrics                        papers use AP@0.5 (e.g. Wu 2024: AP 51.5). The
+                                Kaggle metric averages over IoU 0.40–0.75 and is
+                                not comparable. For classifiers: pointing game and
+                                energy in box (yours: 0.704 and 0.389)
+
+
+
+
+6. Classification
+   Main task: Opacity (1) vs Normal (0), adults, Not Normal excluded. It is easy because
+   borderline cases sit in Not Normal.
+   Harder alternatives (for discussion or extension): Opacity vs rest (Normal + Not
+   Normal), or 3 classes.
+
+
+
+                                                                                         Page 3 of 5
+   Your results (test, 1,452 images): DenseNet-121 AUROC 0.987 (0.981–0.992), linear
+   probe 0.972, metadata 0.801.
+   Shortcuts to report (metadata-only AUROC, no pixels): view 0.789 · view + age + sex
+   0.808 · follow-up number + images per patient 0.855 · all 0.892.
+   Test-set precision: AUROC standard error about 0.004 at 0.98 and 0.009 at 0.90.
+   Differences under about 0.01 at high AUROC are hard to show.
+
+
+7. Must-dos
+ 1. Split by NIH patient, never by image (a random image split puts 58% of test images'
+    patients in training).
+ 2. Remove age < 18, images with no final label, and the duplicate sets (3 sets → 5 images
+    dropped).
+ 3. Do not give view, age or sex to the model; use them for stratification and subgroup
+   reporting.
+ 4. No horizontal flip (it moves the heart and the boxes).
+ 5. Report results by view (AP/PA), on the triple-read subset, and for follow-up-0 images.
+ 6. Do not use pretrained weights that saw NIH or RSNA images for evaluation
+    (torchxrayvision -all/-nih/-rsna/-kaggle, Ark+). If you use RAD-DINO, say that its
+   pretraining data include NIH images.
+ 7. Treat 0.98–0.99 accuracies in the literature with caution: most come from image-level
+   splits.
+
+
+8. Semi-supervised use
+
+ Part            Recommendation
+
+ Labelled set    1, 5, 10, 20% × 3 seeds, nested; at most 3 images per
+                 patient plus class quotas, so the positive rate stays
+                 at 41.7%
+
+ Unlabelled U1   the remaining Normal + Opacity training images,
+                 labels hidden (matched classes)
+
+ Unlabelled U2   U1 + Not Normal training images (realistic
+                 mismatch: about 30% hidden opacities)
+
+
+
+
+                                                                                         Page 4 of 5
+ Part            Recommendation
+
+ Test            patient-disjoint; report all images and the triple-
+                 read subset
+
+ Compare         supervised on the labelled set only · Mean Teacher ·
+                 FixMatch · FAPL
+
+ Gap             no 2024–2026 journal paper does classic SSL on
+                 RSNA
+
+
+
+
+9. Is its age a problem?
+No. RSNA is still a standard benchmark in 2024–2026 Q1 papers. State its real limits: a
+single site, 8-bit downsampled images, opacity rather than confirmed pneumonia, and
+mostly single-read labels. Add an external test (VinDr-CXR, later local data).
+
+
+
+
+                                                                                      Page 5 of 5
+

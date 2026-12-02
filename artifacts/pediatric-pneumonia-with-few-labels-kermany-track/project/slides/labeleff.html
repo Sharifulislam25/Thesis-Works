@@ -1,0 +1,11 @@
+<section id="labeleff" data-transition="fade">
+<p class="eyebrow">Results · label efficiency</p>
+<h2>Mean Teacher helps; FAPL adds nothing on top</h2>
+<img class="figure" src="/_blob/7874f89247a6d73da1678ae08d6fdfdb" alt="Three line charts of test performance against the share of labeled images (5, 10, 25, 100%). Supervised is lowest; Mean Teacher, pseudo-labels and both FAPL versions overlap above it at 5 and 10% and converge by 25%." style="width:1580px;height:490px;object-fit:contain">
+<div class="takeaways">
+<div class="card"><p><b>+0.013 macro AUROC</b> for Mean Teacher at 5% and 10% labels, in all 3 seeds</p></div>
+<div class="card"><p><b>±0.001</b>: FAPL and pseudo-label variants vs Mean Teacher</p></div>
+<div class="card"><p><b>0.907</b> with all labels; 10% + Mean Teacher reaches 0.889</p></div>
+</div>
+<aside>Patient-disjoint test set, mean and standard deviation over three seeds. With 5 or 10 percent of labels, Mean Teacher gains about 0.013 macro AUROC over supervised training, consistently. At 25 percent the gain shrinks to 0.003. Nothing added on top of Mean Teacher, plain pseudo-labels or either FAPL version, changes the result by more than a thousandth.</aside>
+</section>

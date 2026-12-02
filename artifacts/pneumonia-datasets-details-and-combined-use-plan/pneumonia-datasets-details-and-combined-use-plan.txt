@@ -1,0 +1,966 @@
+Pneumonia datasets: details and combined-
+use plan
+ Nov 16, 2026 · ​Octolock
+
+
+
+At a glance
+Train on Kermany (children) and RSNA (adults), separately and merged; test on each
+dataset's own test split and on the VinDr-CXR test set, which is never used for training or
+tuning. All three are binary for this study: pneumonia (1) vs normal (0).
+
+
+                  Kermany                      RSNA Pneumonia             VinDr-CXR (test
+                                                                          set)
+
+ Role in this     Children: train, validate,   Adults: train, validate,   External test only
+ study            test                         test
+
+ Hospital,        Guangzhou Women and          NIH Clinical Center, USA   Two hospitals in
+ country          Children's Medical           (images from NIH           Hanoi, Vietnam
+                  Center, China                CXR8)
+
+ Age              1–5 years                    Adults (exclude under      Adults
+                                               18)
+
+ Images           5,856 JPEG                   30,000 DICOM, 1024 ×       3,000 DICOM
+                                               1024
+
+ Pneumonia /      4,273 / 1,583 (73%           Final labels: about        246 / 2,051
+ normal           pneumonia)                   6,000–7,000 / about
+                                               9,000 (check after the
+                                               label fix)
+
+ Who labelled     2 physicians; test set       18 radiologists; most      Consensus of 5
+                  checked by a 3rd             images read once           radiologists
+
+ Extra            Bacterial vs viral           Bounding boxes on          Local findings with
+ annotations                                   opacities                  boxes
+
+ View             AP (front-to-back)           PA and AP mixed            PA
+
+
+
+
+                                                                                             Page 1 of 23
+                    Kermany                     RSNA Pneumonia               VinDr-CXR (test
+                                                                             set)
+
+ Access             Free, CC BY 4.0             Free with attribution        Free after
+                    (Mendeley Data)             (rsna.org)                   PhysioNet
+                                                                             credentialing
+
+ Dataset paper      Kermany et al., Cell 2018   Shih et al., Radiology: AI   Nguyen et al.,
+                                                2019                         Scientific Data
+                                                                             2022
+
+
+
+
+Kermany pediatric pneumonia (children)
+Kermany is a clean, easy pediatric dataset: useful for children, but too easy and too widely
+used to carry a thesis on its own.
+
+Origin. Retrospective chest X-rays of children aged 1–5 taken in routine care at
+Guangzhou Women and Children's Medical Center. Low-quality scans were removed; two
+expert physicians graded every image, and a third checked the test set. Released with
+Kermany et al., Cell (2018).
+
+Files. ChestXRay2017.zip (1.15 GB) from Mendeley Data. Labels are the folder names; the
+file name carries the subtype and patient number.
+
+ chest_xray/train|test/NORMAL/IM-0115-0001.jpeg         → label 0, no patient
+ ID
+ chest_xray/train|test/PNEUMONIA/person1_bacteria_1.jpeg → label 1, patient
+ person1, bacterial
+
+
+Counts (your analysis, 15 Nov).
+
+
+ Split     Normal   Pneumonia (bacterial / viral)   Total
+
+ Train     1,349    3,883 (2,538 / 1,345)           5,232
+
+ Test      234      390 (242 / 148)                 624
+
+ All       1,583    4,273 (2,780 / 1,493)           5,856
+
+
+What the analysis found.
+
+       Imbalanced: 73% pneumonia. Balance before merging with RSNA.
+
+
+
+                                                                                               Page 2 of 23
+   Patient numbers restart per folder: 170 of 202 test personN IDs also occur in train,
+   but the example pair showed different children. Use split + personN as the patient
+   ID.
+   Normal images have no patient ID; grouping them by file-name prefix is approximate
+   (about 3,189 patient groups in all).
+   Duplicates: 62 exact duplicate files; 64 near-duplicate groups span train and test (real
+   leakage risk).
+   Mixed formats: 283 RGB images (convert to grayscale); widths 384–2,916 px, median
+   1281 × 888, not square.
+   Very easy: a logistic regression on 32 × 32 thumbnails already reaches AUROC 0.979,
+   and 31 of 35 pediatric studies in a 2025 scoping review used only this dataset.
+
+
+RSNA Pneumonia Detection Challenge (adults)
+RSNA is the standard adult pneumonia benchmark, but its 30,000 images come from only
+12,274 patients, so splits must use the real NIH patient ID, not the DICOM PatientID.
+
+Origin. 30,000 frontal chest X-rays taken from the 112,000-image NIH CXR8 dataset:
+15,000 with pneumonia-like NIH labels, 7,500 with "no finding" and 7,500 with neither,
+chosen at random. Eighteen board-certified radiologists from 16 institutions (RSNA and
+the Society of Thoracic Radiology) re-labelled them and drew boxes. Used for the RSNA
+2018 challenge; described in Shih et al., Radiology: AI (2019).
+
+Labels.
+
+
+ Label                         Meaning                         Use here
+
+ Lung Opacity (low / medium    Opacity suspicious for          Pneumonia = 1 (final
+ / high probability)           pneumonia, with boxes           adjudicated label only)
+
+ No Lung Opacity / Not         Abnormal, but nothing           Excluded
+ Normal                        suspicious for pneumonia
+
+ Normal                        No abnormality                  Normal = 0
+
+
+Files (rsna.org, no Kaggle needed).
+
+    pneumonia-challenge-dataset-adjudicated-kaggle_2018.zip : 30,000 DICOM
+   images, 1024 × 1024.
+
+
+
+
+                                                                                         Page 3 of 23
+    pneumonia-challenge-annotations-adjudicated-kaggle_2018.json : labels and
+    boxes in MD.ai format. It holds every reader team's annotations (Default, QA, Team 1,
+    Team 2 and others); the final label is the plain "Lung Opacity" group.
+    pneumonia-challenge-dataset-mappings_2018.json : links each image to its original
+    NIH image. Download this too: the NIH file name holds the real patient number.
+
+What the analysis found.
+
+    Wrong first labels: counting any reader's opacity gave 9,573 pneumonia and 333
+    conflicts. The fixed cell uses final labels only; Kaggle's training set (26,684 images)
+    has 6,012 Lung Opacity, 8,851 Normal and 11,821 Not Normal as a check.
+    Patient IDs are per exam: the DICOM PatientID gave 30,000 "patients", but the
+    dataset paper reports 12,274, with up to 75 images for one patient.
+    Children inside: 1,056 people under 18 in the binary subset (before the label fix).
+    Exclude them to keep RSNA adult-only.
+    View position shortcut: pneumonia was 80% of AP films but 26% of PA films (before
+    the fix). Expect the pattern to stay.
+    Single readers: only 4,527 of the 30,000 images were read by three radiologists, so
+    most labels come from one reader.
+
+
+VinDr-CXR test set (external test)
+VinDr-CXR's 3,000-image test set is the best-labelled of the three, from a third country, so
+it is the fairest final test of whether a model generalises.
+
+Origin. Adult PA chest X-rays from two hospitals in Vietnam. The test set was labelled by
+consensus of five radiologists; the 15,000 training images were read by three each.
+Described in Nguyen et al., Scientific Data (2022).
+
+Labels. 22 local findings with boxes and 6 global labels, including Pneumonia and No
+finding. A tally of the test labels gives 246 Pneumonia and 2,051 No finding.
+
+Use here.
+
+    Positive = global label Pneumonia; negative = No finding; other images excluded.
+    Used once, at the end, for every final model. Never for choosing thresholds, epochs or
+    methods.
+    Files: test/ (3,000 DICOM) and annotations/image_labels_test.csv from
+    PhysioNet.
+
+
+
+
+                                                                                          Page 4 of 23
+Access. Free, but PhysioNet credentialing (account, short ethics course, data use
+agreement) can take days to weeks. Start it now; until approval, report internal and cross-
+dataset results only.
+
+
+How the datasets are used together
+Three training setups (children, adults, both) are each tested on all three test sets, so
+every result answers "does it work beyond the data it was trained on?"
+
+
+ Setup         Trained on           Tested on (internal)    Tested on         Tested on
+                                                            (cross-age)       (external)
+
+ A: children   Kermany train        Kermany test            RSNA test         VinDr-CXR
+ only                                                                         test
+
+ B: adults     RSNA train           RSNA test               Kermany test      VinDr-CXR
+ only                                                                         test
+
+ C: merged     Kermany train +      Both test sets,         (covered by       VinDr-CXR
+               RSNA train           reported separately     internal)         test
+
+
+Each setup is trained at 5%, 10%, 20%, 50% and 100% labelled data, with supervised
+training and with semi-supervised methods that also use the unlabelled rest.
+
+Research questions this design answers.
+
+ 1. How much does semi-supervised learning improve pneumonia detection when only 5–
+    20% of images are labelled, in children and in adults?
+ 2. Does a model trained on children work on adults, and the reverse?
+ 3. Does training on both age groups (setup C) give one model that works for both,
+    compared with A and B?
+ 4. Do the gains hold on an external hospital in another country (VinDr-CXR)?
+ 5. Does the model look at the lungs? (Grad-CAM against RSNA boxes.)
+
+
+Harmonisation: making the datasets comparable
+A model told Kermany from RSNA with AUROC 0.996 from 32 × 32 thumbnails, so every
+difference not about pneumonia must be removed or controlled before merging.
+
+
+
+
+                                                                                           Page 5 of 23
+ Aspect       Kermany             RSNA                   VinDr-CXR       Common rule
+
+ Pneumonia     PNEUMONIA          Final "Lung Opacity"   Global label    Radiographic
+ (1)          folder, bacterial                          Pneumonia       pneumonia
+              + viral
+
+ Normal (0)    NORMAL folder      "Normal"               "No finding"    No abnormality
+
+ Excluded     62 exact            Not Normal,            Other           Listed in a flow
+              duplicates          unknown, conflicts,    findings        diagram
+              (keep one)          age under 18
+
+ Patient ID    split +            Real NIH patient       Image ID        All splits by
+              personN ;           number (mapping                        patient
+              normal by file      file)
+              prefix
+
+ Format       JPEG, 283 RGB       DICOM, check           DICOM           8-bit grayscale
+                                  MONOCHROME1                            PNG
+
+ Geometry     Wide, median        Square 1024 × 1024     Varies          Pad to square,
+              1281 × 888                                                 then 224 × 224
+
+ Intensity    Per image           Per image              Per image       Scale to 0–1, then
+                                                                         ImageNet
+                                                                         mean/std
+
+ Pneumonia    73%                 About 40% (Kaggle      About 11%       50:50 in labelled
+ rate                             reference)                             training sets
+
+
+Shortcut controls.
+
+   Pad, never stretch: Kermany's wide shape alone identifies it.
+   Balance each source to 50:50 in labelled training; extra images join the unlabelled
+   pool, so nothing is wasted.
+   Report every metric per dataset, never only a merged score.
+   Report RSNA results separately for AP and PA films.
+   Re-run the source-prediction check after preprocessing and report the AUROC.
+
+
+
+
+                                                                                         Page 6 of 23
+Dataset preparation flow
+
+
+
+
+                           Page 7 of 23
+Page 8 of 23
+dataset preparation · 3 lanes, 10 steps, 1 check loop
+
+Kermany and RSNA are prepared in parallel, merged into one checked and frozen set, and
+only then used for training; a failed check loops back to step 5, and VinDr-CXR is
+processed with the frozen recipe and used once.
+
+
+Data problems: find, fix, verify
+Fourteen known or likely problems, each with a check you can run in code; every removed
+image is logged with a reason so the thesis can show a flow diagram of counts.
+
+
+ #       Problem               Dataset        How to find it             Fix                Check after the fix
+
+ 1       Every reader's        RSNA           Label-group counts         Use the final      Counts match; 0
+         labels mixed                         vs Kaggle reference        "Lung Opacity"     conflicts
+         together                             (6,012 / 8,851 / 11,821)   group only
+
+ 2       Conflicting or        RSNA           Images with both           Exclude            0 left
+         unknown labels                       opacity and normal,
+                                              or no usable label
+
+ 3       Per-exam patient      RSNA           30,000 IDs vs 12,274       Real NIH patient   About 12,000
+         IDs                                  patients in the paper      from the           patients; no patient
+                                                                         mapping file       in two splits
+
+ 4       Folder-reused         Kermany        Same personN in            ID = split +       Spot-check 10 pairs
+         patient numbers                      train and test shows       personN            by eye
+                                              different children
+
+ 5       Normal images         Kermany        No person in file          Group by file      State as a limitation
+         without patient ID                   names                      prefix and by
+                                                                         near-duplicate
+                                                                         cluster
+
+ 6       Exact duplicate       Kermany        Same MD5 hash (62          Keep one copy      0 duplicate hashes
+         files                                found)
+
+ 7       Near-duplicates       Both           Perceptual hash,           One group = one    0 groups span train
+         across splits                        then pretrained-           "patient"; drop    and test
+                                              feature cosine             such groups from
+                                              similarity above 0.95      the test set
+
+
+
+
+                                                                                                            Page 9 of 23
+#      Problem               Dataset      How to find it           Fix                  Check after the fix
+
+8      Images shared         All three    Hash every image         Remove from the      0 cross-dataset
+       between datasets                   across datasets          training side        matches
+
+9      Corrupt or            All          Try to open every file   Exclude              All remaining files
+       unreadable files                                                                 load
+
+10     Inverted or           RSNA,        DICOM                    Invert; convert to   Mean images look
+       wrong-format          VinDr,       MONOCHROME1 ; 283        grayscale            alike in polarity
+       images                Kermany      RGB JPEGs
+
+11     Non-chest, lateral,   All          Outliers in              Remove clear         Contact sheet
+       rotated or blank                   brightness and in        junk only            reviewed and
+       images                             pretrained features;                          logged
+                                          view the 50 most
+                                          extreme
+
+12     Noisy labels          RSNA (one    5-fold out-of-fold       Do not relabel;      Count flagged;
+                             reader),     predictions; flag        run a sensitivity    compare AUROC
+                             Kermany      confident                analysis without     with and without
+                                          disagreements            flagged images
+                                          (confident learning)
+
+13     Dataset shortcut      Kermany vs   Source-prediction        Pad to square,       Report source
+       (shape, contrast,     RSNA         AUROC 0.996 on           same intensity       AUROC after
+       prevalence)                        thumbnails               scaling, 50:50       preprocessing
+                                                                   labelled sets
+
+14     View-position and     RSNA         Pneumonia rate by        Exclude under 18;    Subgroup table in
+       age confounding                    AP/PA; ages under 18     report AP and PA     results
+                                                                   separately
+
+
+Grad-CAM on the first baseline adds one more check: heatmaps on corners, text markers
+or tubes mean the model found a shortcut. The fix is a lung-cropped variant using a lung
+segmentation model, tested as an extra experiment.
+
+
+From audit to experiments
+Fix the data once, prove it is fixed with automatic checks, freeze it, and only then train; the
+fixes themselves become a small results chapter.
+
+ 1. Audit. Run checks 1–14 and save one table of problems found, with counts.
+ 2. Fix. Apply the fixes in code, never by hand; log every excluded image with its reason
+    in exclusions.csv .
+
+
+
+
+                                                                                                        Page 10 of 23
+ 3. Verify. Assertions that stop the notebook if broken: no patient or near-duplicate
+    group in two splits, no duplicate hashes, labels only 0/1, counts match the flow
+    diagram.
+ 4. Freeze. Save master.csv and splits.csv with a version and date; every later
+    notebook reads only these files.
+ 5. Sanity baseline. Supervised ResNet-18 at 100% labels on Kermany and on RSNA.
+    Expect roughly AUROC 0.95+ on Kermany and lower on RSNA; anything far off means
+    a pipeline bug.
+ 6. Main experiments. Supervised vs semi-supervised at 5–50% labels, setups A, B and
+    C, as planned below.
+
+Data-quality experiments (cheap, and reviewers value them).
+
+
+ Experiment           Compare                            What it shows
+
+ Leakage              Kermany: random image-level        How much careless splitting
+                      split vs patient- and duplicate-   inflates AUROC
+                      aware split
+
+ Shortcut             Stretched vs padded images;        Whether harmonisation removes
+                      source-prediction AUROC before     the dataset signature
+                      and after
+
+ Label noise          Training with vs without           How sensitive results are to noisy
+                      confidently flagged images         labels
+
+ Lung crop            Full image vs lung-only crop       Whether the model relies on text
+ (optional)                                              markers, tubes or borders
+
+
+Run each with the supervised baseline, 1 seed first; they need no semi-supervised
+training.
+
+
+
+Fair play: improving results without cheating
+One rule covers almost everything: every choice is made on the validation set, and each
+test set is used once, for the final recipe only.
+
+
+
+
+                                                                                        Page 11 of 23
+ Cheating (do not)                               Fair alternative
+
+ Choosing preprocessing, epochs, threshold       Choose on validation; freeze; then test once
+ or method by test-set results
+
+ Removing hard, flagged or misclassified         Fixed exclusion rules decided in advance,
+ images from the test set                        applied the same way to every split
+
+ Relabelling test images using model             Clean labels in training only; test labels stay
+ predictions                                     as published
+
+ Augmenting, oversampling or deduplicating       Split by patient first, then process each split
+ before splitting
+
+ Normalisation statistics computed on all        Statistics from the training split only (or
+ images                                          ImageNet's)
+
+ Same patient or near-duplicate image in train   Patient- and duplicate-group-aware splits
+ and test
+
+ Reporting the best of several seeds             Mean ± SD over all seeds
+
+ Using VinDr-CXR (or RSNA test) while            Touch external data only after the recipe is
+ developing                                      frozen
+
+ A pretrained model whose pretraining data       Check pretraining data; RSNA images are
+ included your test images                       part of NIH CXR8, so avoid NIH-trained
+                                                 weights or disclose it
+
+ Comparing your patient-aware Kermany            State the split difference next to any
+ AUROC with papers that used leaky splits,       comparison
+ without saying so
+
+
+
+
+Cleaning and preprocessing experiments
+Twenty fair experiments, each comparing a few options on validation AUROC with the
+supervised ResNet-18 baseline; the winners form one frozen recipe used for every main
+experiment.
+
+
+
+
+                                                                                               Page 12 of 23
+#    Area        Experiment        Options to compare         Note
+
+C1   Cleaning    Near-duplicate    Cosine similarity 0.95 /   Pick by viewing
+                 threshold         0.97 / 0.99                matched pairs, not by
+                                                              score
+
+C2   Cleaning    Junk-image        None / remove clear        Rule fixed in advance,
+                 removal           outliers (non-chest,       same for every split
+                                   lateral, blank)
+
+C3   Cleaning    Noisy training    Keep all / drop flagged    Training split only
+                 labels            / down-weight flagged
+
+C4   Cleaning    Label             0 / 0.05 / 0.1             Softens
+                 smoothing                                    overconfidence on
+                                                              noisy labels
+
+C5   Cleaning    RSNA age filter   All ages / 18 and over     Decide before
+                                                              training; report which
+
+P1   Geometry    Making images     Stretch / pad / centre     Pad expected best;
+                 square            crop                       stretching marks
+                                                              Kermany
+
+P2   Geometry    Input size        224 / 320 / 384 px         Larger is slower;
+                                                              check gain per
+                                                              minute
+
+P3   Geometry    Region            Full image / crop 5%       Lung crop needs a
+                                   border / lung-only crop    segmentation model
+
+P4   Intensity   Contrast          Min–max / 1–99             CLAHE often helps
+                                   percentile clipping /      faint opacities
+                                   CLAHE / histogram
+                                   equalisation
+
+P5   Intensity   Normalisation     ImageNet mean/std /        Never all-data
+                                   training-split mean/std    statistics
+
+P6   Input       Channels          Grayscale repeated to      Usually similar; 3-
+                                   3 / single channel with    channel is simpler
+                                   adapted first layer
+
+
+
+
+                                                                                  Page 13 of 23
+ #      Area                Experiment        Options to compare         Note
+
+ A1     Augmentation        Strength          None / light (±10°,        Strong augmentation
+                                              scale, contrast) /         is also FixMatch's
+                                              strong (RandAugment)
+
+ A2     Augmentation        Horizontal flip   Off / on                   Heart side flips;
+                                                                         justify if on
+
+ A3     Augmentation        Mixing            None / Mixup / CutMix      Check it doesn't
+                                                                         erase small opacities
+
+ B1     Imbalance           Handling          Balanced labelled set /    Report AUPRC as well
+                                              class-weighted loss /      as AUROC
+                                              balanced sampler /
+                                              focal loss
+
+ T1     Model               Starting          ImageNet / chest X-ray     Check its pretraining
+                            weights           pretrained                 data (fair-play table)
+
+ T2     Model               Backbone          ResNet-18 / DenseNet-      Same recipe for each
+                                              121 / EfficientNet-B0
+
+ T3     Inference           Test-time         Off / average of 5 light   Decide on validation;
+                            augmentation      augmentations              same for all methods
+
+ T4     Inference           Seed ensemble     Single model / average     Report as an
+                                              of 3 seeds                 ensemble, separately
+
+ T5     Inference           Calibration and   Raw / temperature          Fitted on validation
+                            threshold         scaling; threshold by      only
+                                              Youden's J
+
+
+Picking the final recipe.
+
+ 1. Start from the default recipe in "Training, methods and evaluation".
+ 2. Change one thing at a time, in this order: cleaning (C), geometry (P1–P3), intensity
+    (P4–P5), augmentation (A), imbalance (B), model (T1–T2).
+ 3. Use 10% and 100% labels, setups A and B, 3 seeds; keep a change only if mean
+    validation AUROC rises by more than the seed-to-seed SD.
+ 4. Freeze the recipe in a config file with a date, then run every main experiment with it.
+ 5. In the thesis, show the ablation table (validation results) and the final test results; the
+    test numbers never fed back into any choice.
+
+
+
+                                                                                             Page 14 of 23
+ 6. Inference extras (T3–T5) go last and are reported as add-ons, so the main comparison
+    of methods stays like-for-like.
+
+
+Splits and labelled / unlabelled fractions
+Splits are made once, by patient, with a fixed seed, and saved to splits.csv , so every
+experiment uses exactly the same images.
+
+
+ Dataset           Train      Validation       Test                    Notes
+
+ Kermany           85% of     15% of           Official test (624)     Keeps comparability
+                   official   official train   minus near-duplicate    with published results
+                   train                       groups also in train
+
+ RSNA              70%        15%              15%                     By NIH patient; same
+ (binary,                                                              pneumonia rate in
+ adults)                                                               each
+
+ VinDr-CXR         –          –                Test set (about 2,300   External only
+                                               after exclusions)
+
+
+Label fractions.
+
+    From each training set, mark 5%, 10%, 20% and 50% as labelled; the rest is unlabelled
+    (labels hidden from the model).
+    Nested: the 5% set sits inside the 10% set, and so on, so curves are smooth.
+    Labelled sets are balanced 50:50; the unlabelled pool keeps its natural mix.
+    Three seeds (0, 1, 2), each giving its own nested fractions.
+    Setup C (merged) takes the same fraction from each dataset, so neither dominates
+    the labels.
+
+Saved files.
+
+    master.csv : file, label, source, patient_id, age, sex, view, dup_group.
+
+    splits.csv : file, split (train / val / test), plus one column per seed and fraction
+    marking labelled images (e.g. lab_s0_f10 ).
+
+
+
+
+                                                                                           Page 15 of 23
+Training, methods and evaluation
+One fixed training recipe is used everywhere, so differences in results come only from the
+data setup and the method.
+
+Training recipe.
+
+
+ Setting            Choice
+
+ Model              ResNet-18, ImageNet-pretrained (DenseNet-121
+                    later if time allows)
+
+ Input              224 × 224 grayscale, repeated to 3 channels
+
+ Augmentation       Rotation ±10°, scale 0.9–1.1, brightness/contrast
+                    ±10%; no horizontal flip
+
+ Loss / optimiser   Binary cross-entropy; AdamW, learning rate 1e-4,
+                    weight decay 1e-4
+
+ Schedule           20 epochs, batch 32, keep the checkpoint with the
+                    best validation AUROC
+
+ Threshold          Chosen on validation (Youden's J), then fixed for
+                    test
+
+
+Methods compared.
+
+
+ Method                           Uses unlabelled       Key setting
+                                  images
+
+ Supervised (lower bound)         No                    Labelled fraction only
+
+ Supervised, 100% labels          No                    All training labels
+ (upper bound)
+
+ Mean Teacher                     Yes                   EMA decay 0.99, consistency weight
+                                                        ramped up
+
+ FixMatch                         Yes                   Confidence threshold 0.95,
+                                                        weak/strong augmentation
+
+ Pseudo-labelling (optional)      Yes                   Confidence threshold 0.9
+
+
+
+
+                                                                                       Page 16 of 23
+Metrics. AUROC (primary), AUPRC, sensitivity, specificity, F1. Report mean ± SD over 3
+seeds, 95% bootstrap confidence intervals, and DeLong tests between methods.
+
+Analyses.
+
+     Label-efficiency curves: AUROC vs % labelled, one line per method, per test set.
+     Cross-age table: setups A, B, C on Kermany, RSNA and VinDr-CXR tests.
+     Subgroups on RSNA: AP vs PA, sex, age bands.
+     Grad-CAM on RSNA test pneumonia images: share of heatmap inside the radiologists'
+     boxes.
+     Shortcut re-check after preprocessing.
+
+Compute budget. The full grid (3 setups × 4 fractions × 3 methods × 3 seeds) is over 100
+runs. Start with 1 seed at 10% and 20% to prove the pipeline, then add seeds, then 5% and
+50%, then setup C. Roughly 10–20 min per supervised run on a free T4 GPU; FixMatch 2–3
+times longer (estimates).
+
+
+Experiment catalogue: settings, parameters and thresholds
+Ten experiments answer the research questions; tune only the ranges below, on
+validation, and fix every threshold before any test set is used.
+
+Experiments.
+
+
+ID      Question               Train   Labels          Methods                Tested on        Seeds
+                               setup   used
+
+E1      Is the pipeline        A, B    100%            Supervised             Validation       1
+        correct?
+
+E2      How fast does          A, B    5 / 10 / 20 /   Supervised             Internal test    3
+        AUROC drop with                50 / 100%
+        fewer labels?
+
+E3      Do unlabelled images   A, B    5 / 10 / 20 /   Mean Teacher,          Internal test    3
+        close the gap?                 50%             FixMatch, pseudo-
+                                                       labelling (optional)
+
+E4      Does a children's      A, B    10%, 100%       Supervised, best       The other        3
+        model work on                                  semi-supervised        dataset's test
+        adults, and the
+        reverse?
+
+
+
+
+                                                                                               Page 17 of 23
+ID     Question                  Train       Labels          Methods                   Tested on         Seeds
+                                 setup       used
+
+E5     Does one model            C           5 / 10 / 20 /   Supervised, best          Kermany and       3
+       trained on both serve                 50 / 100%       semi-supervised           RSNA tests,
+       both?                                                                           separately
+
+E6     Does the other age        A, B        10%, 20%        FixMatch with             Internal and      3
+       group's unlabelled                                    unlabelled images         cross-age
+       data help?                                            from the same
+                                                             dataset / the other /
+                                                             both
+
+E7     Do results hold in        Final       –               –                         VinDr-CXR test    3
+       another country?          models of
+                                 E2–E6
+
+E8     Leakage, shortcut,        A, B        100%            Supervised                Validation        1–3
+       label noise, lung crop
+
+E9     Does the model look       B, C        10%, 100%       Supervised, best          RSNA test         1
+       at the lungs?                                         semi-supervised           pneumonia
+                                                                                       images with
+                                                                                       boxes
+
+E10    Is performance even       B, C        100% and        All                       RSNA test by      3
+       across groups?                        best                                      AP/PA, sex, age
+                                             fraction                                  band
+
+
+Parameters to tune (validation only, one at a time).
+
+
+ Parameter                      Default          Range to try                    Applies to
+
+ Learning rate                  1e-4             3e-5, 1e-4, 3e-4                All
+
+ Weight decay                   1e-4             1e-5, 1e-4, 1e-3                All
+
+ Labelled batch size            32               16, 32, 64 (GPU                 All
+                                                 memory)
+
+ Epochs                         20               10–40, early stopping           All
+                                                 with patience 5
+
+ Image size                     224 px           224, 320                        All
+
+ Dropout before the             0                0, 0.2                          All
+ classifier
+
+
+
+
+                                                                                                         Page 18 of 23
+ Parameter                   Default           Range to try                   Applies to
+
+ Positive-class weight       1 (balanced       1, negatives ÷                 Supervised
+                             set)              positives
+
+ EMA decay                   0.99              0.99, 0.995, 0.999             Mean Teacher
+
+ Consistency weight          5                 1, 5, 10; ramped up            Mean Teacher
+ (maximum)                                     over 5 epochs
+
+ Confidence threshold        0.95              0.8, 0.9, 0.95                 FixMatch
+ τ
+
+ Unlabelled-to-labelled      3                 1, 3, 7 (7 is the paper's,     FixMatch
+ batch ratio μ                                 but slow)
+
+ Unlabelled loss weight      1                 0.5, 1, 2                      FixMatch, pseudo-
+ λ                                                                            labelling
+
+ Distribution alignment      Off               Off, on                        FixMatch (unlabelled
+                                                                              pool is imbalanced)
+
+ Pseudo-label                0.9               0.8, 0.9, 0.95                 Pseudo-labelling
+ threshold
+
+
+Thresholds (fixed before testing).
+
+
+ Threshold               Value                                              Used for
+
+ Exact duplicate         Identical MD5 hash                                 Cleaning
+
+ Near-duplicate          64-bit perceptual hash distance ≤ 4,               Cleaning, split groups
+                         confirmed by feature cosine similarity ≥
+                         0.95 and by eye
+
+ Unusual image           Brightness or contrast more than 3 SD              Review list, not automatic
+                         from the mean, or top 1% outlier score             removal
+
+ Noisy-label flag        Out-of-fold probability of the given               Training split only
+                         label < 0.1
+
+ Adult                   Age ≥ 18                                           RSNA
+
+ Percentile              1st–99th percentile                                Intensity option P4
+ clipping
+
+
+
+
+                                                                                                     Page 19 of 23
+ Threshold           Value                                        Used for
+
+ CLAHE               Clip limit 2.0, 8 × 8 tiles                  Intensity option P4
+
+ Border crop         5% on each side                              Region option P3
+
+ Decision            Youden's J on validation; also specificity   Sensitivity, specificity, F1
+ threshold           at 95% sensitivity
+
+ Grad-CAM hit        Heatmap peak inside a radiologist box;       E9
+                     share of the top 20% of heat inside
+                     boxes
+
+ Confidence          2,000 bootstrap resamples, 95%               All metrics
+ intervals           percentile
+
+ Significance        DeLong test, α = 0.05, Holm correction       Method comparisons
+                     for multiple comparisons
+
+ Keep a change       Mean validation AUROC gain larger            Choosing the recipe
+                     than 1 SD across seeds
+
+
+
+
+Limitations to state in the thesis
+These are known in advance; stating them up front is stronger than having a reviewer
+raise them.
+
+   Labels are radiographic findings, not pneumonia confirmed by tests, in all three
+   datasets.
+   Age is confounded with hospital, country, scanner and view: a children-vs-adults
+   difference cannot be separated from a Guangzhou-vs-NIH difference.
+   Kermany normal images have no patient ID, so their patient grouping is approximate.
+   Most RSNA labels come from one reader; only 4,527 of 30,000 images were read by
+   three.
+   RSNA view position (AP vs PA) is linked to pneumonia and may act as a shortcut.
+   No external pediatric test set is freely available (VinDr-PCXR is restricted), so
+   children are tested internally and cross-age only.
+   Results on public benchmark data may not transfer to Bangladeshi hospital data
+   without local validation.
+
+
+
+
+                                                                                            Page 20 of 23
+Step-by-step checklist
+Five notebooks, each reading the previous one's files from Google Drive
+( MyDrive/pneumonia_thesis ).
+
+    Notebook 1: exploratory analysis of Kermany and RSNA
+    Run the fixed RSNA label cell; confirm about 6,000–7,000 pneumonia images and no
+    conflicts
+    Download pneumonia-challenge-dataset-mappings_2018.json from rsna.org to
+    Drive (real patient IDs)
+    Start PhysioNet credentialing for VinDr-CXR
+    Notebook 2: clean, harmonise, split, make label fractions → master.csv , splits.csv ,
+    224 × 224 PNGs
+    Notebook 3: supervised baselines, setups A and B, 1 seed, 10% and 20% labels
+    Notebook 4: Mean Teacher and FixMatch on the same splits
+    Scale up: 3 seeds, 5% and 50%, then setup C
+    Add VinDr-CXR test set once access arrives
+    Notebook 5: metrics, confidence intervals, DeLong tests, curves, Grad-CAM,
+    subgroup tables
+    Write methods and results chapters from the saved tables and figures
+
+Dataset fixes to do (details in "Data problems: find, fix, verify")
+
+Kermany
+
+    Convert the 283 RGB images to grayscale
+    Remove the 62 exact duplicates, keeping one copy per hash
+    Set patient ID = split + personN ; group normal images by file prefix
+    Find near-duplicates (perceptual hash, then feature similarity of 0.95 or more); drop
+    the 64 groups that span train and test from the test set
+    Make your own validation split from train (the official one has only 16 images)
+    Pad to square before resizing (median size 1281 × 888)
+
+RSNA
+
+    Use final labels only (the plain "Lung Opacity" group); on the Kaggle subset expect
+    6,012 / 8,851 / 11,821
+    Drop "Not Normal", unknown and conflicting images
+
+
+
+
+                                                                                      Page 21 of 23
+    Map every image to its NIH patient number with the mapping file (about 12,274
+    patients)
+    Exclude patients under 18 (1,056 before the label fix)
+    Check PhotometricInterpretation ; invert MONOCHROME1 images
+    Recount bounding boxes from the final group only
+    Keep age, sex and view (AP/PA) columns for subgroup results
+
+VinDr-CXR
+
+    Get PhysioNet access
+    Keep Pneumonia vs No finding only (about 246 / 2,051); exclude the rest
+    Apply exactly the frozen training preprocessing, after the recipe is fixed
+
+All datasets
+
+    Open every file; drop and log corrupt ones
+    Hash images across datasets; confirm no image appears in two datasets
+    Review the 50 most unusual images per dataset; remove clear junk by a rule fixed in
+    advance
+    Flag likely noisy labels with 5-fold predictions, training split only
+    Log every exclusion with its reason in exclusions.csv ; draw the flow diagram of
+    counts
+    Re-run the source-prediction check after preprocessing; report the AUROC
+
+
+References and sources
+Dataset papers and downloads.
+
+    Kermany DS et al. Identifying medical diagnoses and treatable diseases by image-
+    based deep learning. Cell 2018. doi:10.1016/j.cell.2018.02.010 · data: Mendeley Data V2
+    Shih G et al. Augmenting the NIH chest radiograph dataset with expert annotations of
+    possible pneumonia. Radiology: AI 2019. doi:10.1148/ryai.2019180041 · free copy (PMC) ·
+    data: RSNA challenge page · RSNA Atlas card
+    Nguyen HQ et al. VinDr-CXR: an open dataset of chest X-rays with radiologist's
+    annotations. Scientific Data 2022. PMC · data: PhysioNet
+
+Figures used above.
+
+    Kermany split counts: arXiv 2006.11223
+
+
+
+
+                                                                                       Page 22 of 23
+    RSNA Kaggle class counts (6,012 / 8,851 / 11,821): COVID-19 image enhancement study,
+    arXiv 2012.02238
+    VinDr-CXR test tally (246 / 2,051): arXiv 2609.21763
+    31 of 35 pediatric studies used Kermany: Rickard et al. 2025, scoping review
+    All other counts: your exploratory analysis notebook, run 15 Nov 2026.
+
+Related studies to cite.
+
+    Zech JR et al. Variable generalization performance of a deep learning model to detect
+    pneumonia. PLoS Medicine 2018 (shortcuts from hospital and prevalence).
+    Tang Y et al. Automated abnormality classification of chest radiographs. npj Digital
+    Medicine 2020 (adult-pretrained model fine-tuned on children).
+    Kundu R et al. Pneumonia detection using an ensemble of deep learning models. PLoS
+    ONE 2021 (Kermany + RSNA, code available).
+    Alshanketi F et al. Pneumonia detection for imbalanced datasets. J Imaging Inform
+    Med 2024 (Mean Teacher, cross-region).
+
+
+
+
+                                                                                      Page 23 of 23
+

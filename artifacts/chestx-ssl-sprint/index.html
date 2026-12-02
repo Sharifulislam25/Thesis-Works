@@ -1,0 +1,283 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>ChestX SSL Sprint</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: lightbox header with a progress meter (target band 50–60%), then two weeks of day cards, then the later phases. */
+:root{
+  --bg:#f2f5f7; --surface:#ffffff; --ink:#14202b; --muted:#5a6b78; --line:#d7dfe5;
+  --accent:#1d6f8c; --accent-soft:#e2eff4; --band:#cfe6ee; --done:#2f7d5b; --warn:#a4661b; --check:#7a4fb0;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1419; --surface:#151f26; --ink:#e4edf2; --muted:#93a6b3; --line:#26343e;
+  --accent:#5bb5d4; --accent-soft:#16303b; --band:#1d3e4b; --done:#5cc28f; --warn:#e0a458; --check:#b393e6; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1419; --surface:#151f26; --ink:#e4edf2; --muted:#93a6b3; --line:#26343e;
+  --accent:#5bb5d4; --accent-soft:#16303b; --band:#1d3e4b; --done:#5cc28f; --warn:#e0a458; --check:#b393e6; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,4.4vw,40px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+header{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end}
+header p{margin:8px 0 0;color:var(--muted);max-width:62ch}
+.meter{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px}
+.meter-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.pct{font-family:var(--f-display);font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.pct small{font-size:18px;color:var(--muted);font-weight:500}
+.bar{position:relative;height:14px;border-radius:7px;background:var(--line);overflow:hidden}
+.bar .band{position:absolute;top:0;bottom:0;left:50%;width:10%;background:var(--band);border-left:1px dashed var(--accent);border-right:1px dashed var(--accent)}
+.bar .fill{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--accent);border-radius:7px;transition:width .4s ease}
+.scale{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.meter .status{font-size:13px;color:var(--muted)}
+.sync{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+
+.week{display:flex;flex-direction:column;gap:14px}
+.week-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.week-head .goal{color:var(--muted);font-size:14px}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.day.gate{border-style:dashed;border-color:var(--check)}
+.day-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.day-num{font-family:var(--f-display);font-weight:600;font-size:16px}
+.date{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;align-self:flex-start;border:1px solid currentColor}
+.focus{font-weight:600;font-size:14.5px;line-height:1.35}
+ul.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.tasks li label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:start;font-size:13.5px;cursor:pointer}
+ul.tasks input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--accent)}
+ul.tasks input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+ul.tasks .pts{font-family:var(--f-mono);font-size:11px;color:var(--muted);padding-top:2px}
+ul.tasks li.is-done .txt{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--muted)}
+.deliv{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px;margin-top:auto}
+.deliv b{color:var(--ink);font-weight:500}
+.day-prog{height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.day-prog i{display:block;height:100%;width:0;background:var(--done);transition:width .3s}
+
+.later{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.note{font-size:13px;color:var(--muted);max-width:75ch}
+.readonly .tasks input{cursor:not-allowed}
+@media (max-width:760px){header{grid-template-columns:1fr}.pct{font-size:38px}}
+@media (prefers-reduced-motion:reduce){.bar .fill,.day-prog i{transition:none}}
+</style>
+
+<div class="wrap" id="app">
+  <header>
+    <div>
+      <div class="eyebrow">Lungs Disease thesis · semi-supervised CXR · 10–23 Nov 2026</div>
+      <h1>ChestX SSL two-week sprint</h1>
+      <p>Get the datasets harmonized, preprocessed and cached as RAD-DINO features, run the first cheap baselines, and draft the literature review and methodology. Each task carries points sized to its effort; the meter shows the share of the whole project done. Everything in these two weeks adds up to 56%.</p>
+    </div>
+    <div class="meter" aria-live="polite">
+      <div class="meter-top">
+        <div class="pct"><span id="pct">0</span><small>% of project</small></div>
+        <div class="mono" style="font-size:12px;color:var(--muted);text-align:right">target by 23 Nov<br><b style="color:var(--ink)">50–60%</b></div>
+      </div>
+      <div class="bar" role="img" aria-label="Project progress against the 50 to 60 percent target band"><div class="band"></div><div class="fill" id="fill"></div></div>
+      <div class="scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+      <div class="status" id="status">Tick tasks as you finish them.</div>
+      <div class="sync" id="sync">Loading saved progress…</div>
+    </div>
+  </header>
+
+  <div class="legend" id="legend"></div>
+  <div id="weeks"></div>
+
+  <section class="week">
+    <div class="week-head"><h2>After the sprint · weeks 3–8</h2><span class="goal">The remaining 44%, mostly on the department GPU</span></div>
+    <div class="later" id="later"></div>
+  </section>
+
+  <p class="note">Ticks are saved for everyone who opens this page with edit access, so the whole team sees the same progress. VinDr-CXR stands in as the unlabeled target until the hospital data and ethics approval arrive; nothing in the sprint waits on them.</p>
+</div>
+
+<script>
+const PHASES={
+  setup:{name:"Access & setup",c:"var(--warn)"},
+  lit:{name:"Literature",c:"var(--check)"},
+  data:{name:"Data prep",c:"var(--accent)"},
+  cache:{name:"Feature cache",c:"var(--done)"},
+  model:{name:"Baselines",c:"var(--ink)"},
+  write:{name:"Writing",c:"var(--muted)"}
+};
+const START="2026-11-10";
+const DAYS=[
+ {phase:"setup",focus:"Accounts, access and repo",tasks:[
+  ["d1a","Register for CheXpert (Stanford AIMI) and start PhysioNet credentialing (CITI course) for VinDr-CXR",1],
+  ["d1b","Draft the ethics / IRB application and the hospital data-sharing letter",1],
+  ["d1c","Create the GitHub repo: data/, src/, notebooks/, configs/, splits/; agree team roles",1],
+  ["d1d","Read SRC-MT and ACPL; fill one row each in the shared paper notes",1]],
+  deliv:"Repo live, access requests sent"},
+ {phase:"data",focus:"Download the labeled source",tasks:[
+  ["d2a","Download NIH ChestX-ray14 (~45 GB) and CheXpert-small (~11 GB) to the shared disk",1],
+  ["d2b","Download the Kaggle VinBigData copy of VinDr-CXR while PhysioNet approval is pending",1],
+  ["d2c","EDA notebook on NIH: label counts, views (PA/AP), age, sex, images per patient",1],
+  ["d2d","Read NoTeacher and S²MTS²",1]],
+  deliv:"Raw data on disk, NIH EDA plots"},
+ {phase:"data",focus:"Label harmonization",tasks:[
+  ["d3a","Write label_map.csv: 7 findings + No Finding across NIH, CheXpert, VinDr",1],
+  ["d3b","Decide CheXpert uncertain labels: U-Ones for atelectasis, U-Zeros for the rest",0.5],
+  ["d3c","Build unified metadata tables (one CSV per dataset, same columns)",1],
+  ["d3d","Read Madani 2018 and Musa 2024 (the cross-population papers)",1]],
+  deliv:"label_map.csv + unified metadata"},
+ {phase:"data",focus:"DICOM to PNG for VinDr",tasks:[
+  ["d4a","DICOM reader: VOI LUT windowing, invert MONOCHROME1, 8-bit PNG",1.5],
+  ["d4b","Check 50 converted images by eye against the DICOM viewer",0.5],
+  ["d4c","Read Azizi 2021 (MICLe) and RAD-DINO",1]],
+  deliv:"dicom_to_png.py, tested"},
+ {phase:"data",focus:"One preprocessing script for all",tasks:[
+  ["d5a","preprocess.py: frontal filter, border crop, resize long side to 512, save PNG",1.5],
+  ["d5b","Run it on NIH (112k images); log exclusions with reasons",1],
+  ["d5c","Perceptual-hash de-duplication; drop near-duplicates",1]],
+  deliv:"NIH processed + exclusion log"},
+ {phase:"data",focus:"Process CheXpert and VinDr, then QA",tasks:[
+  ["d6a","Run preprocess.py on CheXpert and VinDr",1],
+  ["d6b","QA grid: 100 random images per dataset, check orientation, crop, contrast",1],
+  ["d6c","Data card v1: counts per label per split, exclusions, demographics",1]],
+  deliv:"All three datasets processed, data card v1"},
+ {phase:"data",gate:true,focus:"Checkpoint: freeze the data",tasks:[
+  ["d7a","Patient-level train/val/test splits for NIH and CheXpert; verify zero patient overlap",1.5],
+  ["d7b","Label-budget subsets at 1/5/10/25% of source patients, seeds 0/1/2",1],
+  ["d7c","VinDr: hide train labels (unlabeled pool), keep test labels (target eval)",0.5],
+  ["d7d","Freeze the label set and baselines B0–B4; no scope changes after today",0.5]],
+  deliv:"splits/ committed and tagged v1.0"},
+ {phase:"lit",focus:"Literature review draft",tasks:[
+  ["d8a","Write the lit review chapter: four method families + the gap table (~2,500 words)",3],
+  ["d8b","Zotero library with all 12 references and BibTeX export",0.5],
+  ["d8c","Start lung masks with TorchXRayVision on NIH (batch job)",1]],
+  deliv:"Lit review draft to supervisor"},
+ {phase:"cache",focus:"Lung masks for every image",tasks:[
+  ["d9a","Finish lung masks for NIH, CheXpert, VinDr; store as compressed PNG",1.5],
+  ["d9b","Spot-check 30 masks per dataset; note failure cases",0.5],
+  ["d9c","RAD-DINO extraction script; test on 1,000 images, time it",1]],
+  deliv:"masks/ complete, extractor tested"},
+ {phase:"cache",focus:"RAD-DINO embeddings, part 1",tasks:[
+  ["d10a","Run extraction in chunks on Kaggle/Colab GPU: NIH",2],
+  ["d10b","Save .npy shards + index CSV (image id, dataset, split)",0.5]],
+  deliv:"NIH embeddings cached"},
+ {phase:"cache",focus:"Embeddings, part 2 + shortcut check",tasks:[
+  ["d11a","Extract CheXpert and VinDr embeddings; verify shapes and no missing ids",2],
+  ["d11b","Shortcut check: train a 'which dataset?' classifier on embeddings and record its accuracy",1]],
+  deliv:"All embeddings cached, shortcut report"},
+ {phase:"model",focus:"First result: how big is the shift?",tasks:[
+  ["d12a","B1 linear probe on NIH embeddings; AUROC on NIH test vs VinDr test (E1)",2],
+  ["d12b","Bootstrap 95% CIs; Table 1 draft with the per-class AUROC drop",1]],
+  deliv:"Table 1: the shift, with CIs"},
+ {phase:"model",focus:"Early pseudo-label evidence",tasks:[
+  ["d13a","kNN vote on VinDr unlabeled pool; measure pseudo-label precision against hidden labels",2],
+  ["d13b","B2 confidence-threshold self-training on features at 10% labels",2]],
+  deliv:"Pseudo-label precision plot (early E4)"},
+ {phase:"write",gate:true,focus:"Methodology + supervisor review",tasks:[
+  ["d14a","Methodology chapter with the pipeline figure and FAPL steps",2],
+  ["d14b","Track E config files and a GPU-hours request for the department",0.5],
+  ["d14c","Supervisor meeting: show Table 1, data card, plan for weeks 3–8",0.5]],
+  deliv:"Proposal-ready methods + results so far"}
+];
+const LATER=[
+ {phase:"model",focus:"Weeks 3–4 · baselines at every label budget",tasks:[
+  ["l1","B0 supervised DenseNet-121 (Track E) at 1/5/10/25/100%",3],
+  ["l2","B3 Mean Teacher and B4 multi-label FixMatch on features",4],
+  ["l3","B5 SRC-MT from public code; B6 ACPL if it runs; B7 oracle",3]],
+  deliv:"Table 2 baseline rows"},
+ {phase:"model",focus:"Weeks 4–5 · FAPL",tasks:[
+  ["l4","Agreement gate + per-class adaptive thresholds",6],
+  ["l5","Anatomy gate with Grad-CAM inside lung masks",4],
+  ["l6","Track E end-to-end runs, 3 seeds, best configs",4]],
+  deliv:"FAPL results at all budgets"},
+ {phase:"model",focus:"Weeks 6–7 · evaluation",tasks:[
+  ["l7","Ablations E3, robustness E5, pointing game E6, cost E7",6],
+  ["l8","DeLong tests, final figures, failure-case grid",3]],
+  deliv:"Tables 2–4, figures"},
+ {phase:"write",focus:"Week 8 · paper and defense",tasks:[
+  ["l9","Full manuscript in the journal template; code + splits public",3],
+  ["l10","Defense slides and rehearsal",2]],
+  deliv:"Submission-ready draft"}
+];
+
+const done=new Map();
+let db=null, readOnly=false;
+const LS="chestx-sprint-v1";
+const iso=(d)=>d.toISOString().slice(0,10);
+const fmt=(d)=>d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"});
+function dayDate(i){const d=new Date(START+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+i);return d;}
+const todayIso=(()=>{try{return new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"})}catch(e){return iso(new Date())}})();
+
+function tag(phase){const p=PHASES[phase];return `<span class="tag" style="color:${p.c}">${p.name}</span>`;}
+function taskList(tasks){return `<ul class="tasks">${tasks.map(([id,t,p])=>`<li data-id="${id}"><label for="t-${id}"><input type="checkbox" id="t-${id}" data-id="${id}"><span class="txt">${t}</span><span class="pts">${p}</span></label></li>`).join("")}</ul>`;}
+function card(d,title,dateStr,cls){return `<article class="day ${cls}" data-tasks="${d.tasks.map(t=>t[0]).join(",")}">
+  <div class="day-head"><span class="day-num">${title}</span>${dateStr?`<span class="date">${dateStr}</span>`:""}</div>
+  ${tag(d.phase)}<div class="focus">${d.focus}</div><div class="day-prog"><i></i></div>${taskList(d.tasks)}
+  <div class="deliv"><b>Deliverable:</b> ${d.deliv}</div></article>`;}
+
+function build(){
+  document.getElementById("legend").innerHTML=Object.values(PHASES).map(p=>`<span><i class="dot" style="background:${p.c}"></i>${p.name}</span>`).join("");
+  const w=[DAYS.slice(0,7),DAYS.slice(7)];
+  const goals=["Data downloaded, harmonized, processed and split","Lit review written, features cached, first results"];
+  document.getElementById("weeks").innerHTML=w.map((days,wi)=>`<section class="week"><div class="week-head"><h2>Week ${wi+1}</h2><span class="goal">${goals[wi]}</span></div><div class="days">${days.map((d,i)=>{const n=wi*7+i,dt=dayDate(n),cls=[iso(dt)===todayIso?"today":"",d.gate?"gate":""].join(" ");return card(d,`Day ${n+1}${d.gate?" · checkpoint":""}`,fmt(dt),cls);}).join("")}</div></section>`).join("");
+  document.getElementById("later").innerHTML=LATER.map(d=>card(d,d.focus.split(" · ")[0],"","")).map((h,i)=>h.replace(`<div class="focus">${LATER[i].focus}</div>`,`<div class="focus">${LATER[i].focus.split(" · ")[1]}</div>`)).join("");
+  document.getElementById("app").addEventListener("change",onToggle);
+}
+const ALL=[...DAYS,...LATER].flatMap(d=>d.tasks);
+const PTS=Object.fromEntries(ALL.map(([id,,p])=>[id,p]));
+const TOTAL=ALL.reduce((s,t)=>s+t[2],0);
+
+function render(){
+  document.querySelectorAll("ul.tasks li").forEach(li=>{const on=!!done.get(li.dataset.id);li.classList.toggle("is-done",on);const cb=li.querySelector("input");cb.checked=on;cb.disabled=readOnly;});
+  document.querySelectorAll(".day").forEach(c=>{const ids=c.dataset.tasks.split(",");const tot=ids.reduce((s,i)=>s+PTS[i],0),got=ids.reduce((s,i)=>s+(done.get(i)?PTS[i]:0),0);c.querySelector(".day-prog i").style.width=(tot?got/tot*100:0)+"%";});
+  const got=ALL.reduce((s,[id,,p])=>s+(done.get(id)?p:0),0);
+  const pct=Math.round(got/TOTAL*100);
+  document.getElementById("pct").textContent=pct;
+  document.getElementById("fill").style.width=pct+"%";
+  const idx=Math.floor((Date.parse(todayIso)-Date.parse(START))/864e5);
+  let expected=null;
+  if(idx>=0&&idx<14){expected=DAYS.slice(0,idx).flatMap(d=>d.tasks).reduce((s,t)=>s+t[2],0)/TOTAL*100;}
+  const st=document.getElementById("status");
+  if(pct>=50&&pct<=60) st.textContent="Inside the 50–60% target band.";
+  else if(pct>60) st.textContent="Past the target band. Ahead of plan.";
+  else if(expected!==null) st.textContent=`Day ${idx+1} of 14. Plan says about ${Math.round(expected)}% by the start of today; ${pct>=expected?"you are on track.":`${Math.round(expected-pct)} points behind.`}`;
+  else if(idx<0) st.textContent="Sprint starts Tue 10 Nov.";
+  else st.textContent=`Sprint over. ${50-pct} points short of the 50% target.`;
+}
+
+async function onToggle(e){
+  const cb=e.target; if(!cb.matches('input[type=checkbox]'))return;
+  const id=cb.dataset.id; if(readOnly){cb.checked=!!done.get(id);return;}
+  done.set(id,cb.checked); render();
+  if(db){
+    try{await db.collection("progress").doc(id).set({done:cb.checked,at:new Date().toISOString()});}
+    catch(err){
+      if(err&&err.code==="invalid_argument"){readOnly=true;document.getElementById("sync").textContent="You can view progress but not change it. Ask the owner for edit access.";done.set(id,!cb.checked);render();}
+      else{document.getElementById("sync").textContent="That tick did not save. Check your connection and tick it again.";}
+    }
+  }else{try{localStorage.setItem(LS,JSON.stringify([...done].filter(([,v])=>v).map(([k])=>k)));}catch(e){}}
+}
+
+function loadLocal(){try{const a=JSON.parse(localStorage.getItem(LS)||"[]");a.forEach(id=>done.set(id,true));}catch(e){}}
+
+build(); render();
+(async()=>{
+  try{db=window.claude&&window.claude.use?await window.claude.use("db"):null;}catch(e){db=null;}
+  const sync=document.getElementById("sync");
+  if(!db){loadLocal();render();sync.textContent="Progress is saved in this browser only.";return;}
+  const timer=setTimeout(()=>{sync.textContent="Shared progress can't be reached yet. Ticks may be out of date.";},10000);
+  db.collection("progress").onSnapshot(snap=>{
+    done.clear(); snap.docs.forEach(d=>{const v=d.data();if(v&&v.done)done.set(d.id,true);});
+    render();
+    if(!snap.metadata.fromCache){clearTimeout(timer);if(!readOnly)sync.textContent="Shared progress · everyone on the team sees the same ticks.";}
+  },err=>{clearTimeout(timer);sync.textContent="Shared progress stopped updating. Reload the page to reconnect.";});
+})();
+</script>
+
+</body></html>

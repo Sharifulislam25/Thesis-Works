@@ -1,0 +1,11 @@
+<section id="headline" class="dark" data-transition="fade">
+<p class="eyebrow">Results · deployable model</p>
+<h2>Pneumonia is easy to detect; its subtype is not</h2>
+<div class="big3">
+<div class="stat"><p class="val">0.990</p><p class="lab">AUROC, pneumonia vs normal</p><p class="ci">95% CI 0.984–0.995</p></div>
+<div class="stat"><p class="val">0.794</p><p class="lab">AUROC, bacterial vs viral</p><p class="ci">95% CI 0.739–0.847</p></div>
+<div class="stat"><p class="val">76.1%</p><p class="lab">3-class accuracy</p><p class="ci">95% CI 72.1–79.7%</p></div>
+</div>
+<p class="footer">Patient-disjoint test set: 976 images, 525 patient groups never seen in training. CIs from 1,000 patient-level bootstrap resamples.</p>
+<aside>The deployable model is the supervised head trained on all labeled training images. It detects pneumonia almost perfectly, but it separates bacterial from viral only moderately. Three-class accuracy of 76% looks low next to the roughly 90% in the literature; the next slides show that most of that gap comes from how the literature evaluates.</aside>
+</section>

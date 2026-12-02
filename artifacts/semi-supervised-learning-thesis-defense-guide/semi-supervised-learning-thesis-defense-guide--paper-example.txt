@@ -1,0 +1,85 @@
+Paper example: SSL for liver fibrosis · উদাহরণ
+পেপার
+Shakil M.S., Hasan M.Z., Zobair M.J., Alam F., Choudhury S. A semi-supervised prototypical
+learning approach for liver fibrosis staging in ultrasound imaging. Healthcare Analytics 9
+(2026) 100464. DOI 10.1016/j.health.2026.100464.
+
+In short: Mean Teacher + FixMatch + two extra losses. With 10% labels, accuracy rose
+from 0.78 (supervised) to 0.95. সংক্ষেপে: Mean Teacher + FixMatch + দুটি অতিরিক্ত loss। ১০%
+লেবেলে accuracy ০.৭৮ (supervised) থেকে ০.৯৫ হয়েছে।
+
+
+ Item         English                                  বাংলা
+
+ Task         Liver fibrosis stage F0–F4 from          আল্ট্রাসাউন্ড থেকে লিভার ফাইব্রোসিসের ধাপ
+              ultrasound (one label per image).        F0–F4 (প্রতি ছবিতে একটি লেবেল)।
+
+ Data         6,323 images; only 5%, 10% or 15%        ৬,৩২৩টি ছবি; মাত্র ৫%, ১০% বা ১৫% ছবির
+              keep labels.                             লেবেল রাখা হয়।
+
+ Extra loss   Class-balanced focal loss: rare stages   Class-balanced focal loss: বিরল ধাপ
+ 1            get more weight.                         বেশি গুরুত্ব পায়।
+
+ Extra loss   Prototype loss: each image must be       Prototype loss: প্রতিটি ছবিকে নিজের
+ 2            closest to its class average             শ্রেণির গড় (prototype)-এর সবচেয়ে কাছে
+              (prototype).                             থাকতে হবে।
+
+ Biggest      Prototypes: accuracy 0.84 → 0.93 in      Prototype: ablation-এ accuracy ০.৮৪
+ gain         the ablation.                            → ০.৯৩।
+
+
+
+
+                                                                                            Page 1 of 3
+How it works · কীভাবে কাজ করে
+
+
+
+
+MT-FixMatch++ training · three branches, three losses
+
+
+
+4 weak points (examiner view) · ৪টি দুর্বলতা
+
+ English                                                বাংলা
+
+ Split by image, not patient, so one patient            রোগী নয়, ছবি অনুযায়ী ভাগ, তাই একজন রোগী train
+ can be in train and test (leakage).                    ও test দুটোতেই থাকতে পারে (leakage)।
+
+ Small test set (20% of the labeled images              Test set ছোট (শুধু লেবেলযুক্ত ছবির ২০%), তাই
+ only), so results are noisy.                           ফলাফল অস্থির।
+
+ The final SSL accuracy is reported                     চূড়ান্ত SSL accuracy ভিন্ন জায়গায় ভিন্ন (০.৯৫,
+ differently in different places (0.95, 93.5%,          ৯৩.৫%, ৯৪%)।
+ 94%).
+
+ No domain shift: unlabeled images come                 কোনো domain shift নেই: লেবেলবিহীন ছবি একই
+ from the same hospitals. This is your thesis           হাসপাতাল থেকে আসে। এটিই আপনার থিসিসের
+ gap.                                                   gap।
+
+
+
+
+                                                                                                            Page 2 of 3
+3 ideas to borrow · ৩টি ধারণা নিতে পারেন
+
+ English                                      বাংলা
+
+ Prototype gate: class averages in RAD-DINO   Prototype gate: RAD-DINO space-এ শ্রেণির
+ space as a cheap check beside the kNN vote   গড়কে kNN vote-এর পাশে একটি সস্তা পরীক্ষা
+ (my suggestion; test as an ablation).        হিসেবে ব্যবহার (আমার পরামর্শ; ablation হিসেবে
+                                              যাচাই করুন)।
+
+ Class-balanced weights in BCE for rare       Pneumothorax-এর মতো বিরল রোগের জন্য BCE-
+ findings like Pneumothorax.                  তে class-balanced weight।
+
+ Their checks: DeLong + McNemar tests, and    তাদের পরীক্ষা: DeLong + McNemar test, এবং
+ Grad-CAM vs expert boxes (VinDr-CXR has      বিশেষজ্ঞের box-এর সাথে Grad-CAM মিলানো
+ boxes).                                      (VinDr-CXR-এ box আছে)।
+
+
+
+
+                                                                                          Page 3 of 3
+

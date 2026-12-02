@@ -1,0 +1,2244 @@
+Semi-Supervised Chest X-ray Thesis: Master
+Plan
+ Nov 11, 2026 · ​Octolock
+
+
+
+0. Review of 14 Nov 2026: the scope that is doable
+The plan had grown to about 150 training runs, a new algorithm and a production web
+stack, which does not fit six months on a free GPU. The research question needs about 30
+runs. This section is now the reference; where an older section below asks for more, treat
+it as optional.
+
+Scope after the review
+
+
+ Scope            What is in it                             Size
+
+ Must             Data pipeline and frozen splits; E0       About 30 training runs, roughly 15–
+ (defense)        replication; E1 public-to-local gap; E2   25 GPU hours on a free T4
+                  local pool and E3 dose–response; E5       (estimated from the v1 run)
+                  calibration; E9 robustness;
+                  explainability checks; tables; web
+                  app
+
+ Should           E4 label budget (needs a                  About 45 more runs
+                  radiologist); E6 threshold; E7
+                  preprocessing; E10 hybrid models;
+                  disease notebooks D1–D3
+
+ Could            E8 backbones; tuning; Pseudo-Label        Only if Stage A is finished by the
+                  and Mean Teacher; D4 three                end of month 4
+                  diseases
+
+ Out of the       Self-supervised pretraining               Ideas for later papers
+ thesis           (SimCLR, DINO); a new "proposed"
+                  method with several mechanisms
+                  (M10); datasets over 20,000 images;
+                  FreeMatch and imbalance
+                  comparisons (RQ13); ONNX INT8
+                  compression (RQ14); Next.js, Docker
+                  and cloud deployment
+
+
+
+
+                                                                                            Page 1 of 50
+What the review found and what changed
+
+
+ Finding                         Where                        Change
+
+ Three documents described       Sections 5–9 vs the          The Methodology doc (H1–
+ three different scopes          Methodology doc vs the       H6, E0–E10) and the
+                                 notebooks                    notebooks are the source of
+                                                              truth; the scope table above
+                                                              ranks everything
+
+ The contribution was framed     Section 5, group D and run   The contribution is an
+ as a new method                 M10                          empirical finding: whether,
+                                                              and with how many images,
+                                                              local unlabeled X-rays help
+                                                              (H2, H3). No new algorithm
+                                                              is required
+
+ Datasets broke your rules       Section 2 tables             Tables rewritten by disease;
+ (20,000 images or fewer,                                     COVID-19 Radiography, NIH
+ chest X-ray only)                                            ChestX-ray14, CheXpert and
+                                                              MIMIC-CXR removed
+
+ The disease stages did not      Section 1, "Scope, staged"   Stages are now pneumonia,
+ match your goal                                              then TB and nodule/mass,
+                                                              then all three together
+
+ The literature review kept      Sections 10.1–10.4           Removed; one table of
+ unverified and non-journal                                   twelve verified Q1/Q2 chest
+ sources, and a self-                                         X-ray papers remains
+ supervised section
+
+ TB and lung cancer had no       —                            Four disease notebooks
+ runnable code                                                added (Section 3D)
+
+ A three-disease model           —                            Notebook D4 measures this
+ trained on three datasets                                    with a shortcut check; its
+ can learn the dataset instead                                within-dataset results are
+ of the disease                                               the ones to report
+
+ The timeline assumed 24         Section 9                    Replaced by a six-month
+ weeks of method                                              schedule with one gate at
+ development                                                  the end of month 4
+
+
+
+
+                                                                                       Page 2 of 50
+ Finding                         Where                          Change
+
+ The recommended title           Section 1                      A title that matches the
+ promises calibrated pseudo-                                    experiments is suggested
+ labels                                                         there
+
+
+Three things only you can unblock, in this order: ethics approval for the hospital images,
+a radiologist for the 150 local test labels (at least 50 pneumonia cases), and the count and
+age mix of the 600 images. The main experiment cannot produce a thesis result without
+them.
+
+
+1. Thesis title, questions and scope
+Recommended title: "Label-Efficient Pneumonia Detection from Chest Radiographs:
+Semi-Supervised Learning with Confidence-Calibrated Pseudo-Labels on Unlabeled
+Local Hospital Data". It names the disease, the modality, the method and your unique
+asset (the ~600 local unlabeled X-rays), which a committee and a Q1 reviewer both look
+for.
+
+Alternatives, depending on which angle your results support best:
+
+ 1. PneumoSSL: A Semi-Supervised Framework for Pneumonia Detection under Label
+    Scarcity and Domain Shift in Chest X-rays (if you emphasize the public-to-local domain
+    gap).
+ 2. How Few Labels Are Enough? Benchmarking Semi-Supervised Learning for Pneumonia
+    Detection on Chest Radiographs (if your main contribution is a rigorous comparison at
+    1%, 5%, 10%, 25% labels).
+ 3. From Pneumonia to Multi-Disease: An Extensible Semi-Supervised Pipeline for Chest
+    X-ray Classification with Explainable Deployment (if you finish the multi-disease
+    extension before defense).
+
+Avoid "Detection and Classification of Lung Diseases" as the title: it promises object
+localization ("detection") that an image classifier does not do, and it does not say what is
+new.
+
+Review note (14 Nov), a suggestion: the recommended title promises "confidence-
+calibrated pseudo-labels", which is no longer a planned method. A title that matches the
+experiments: "Do Local Unlabeled X-rays Help? Semi-Supervised Pneumonia Detection
+from Public Datasets to a Bangladeshi Hospital". Decide with your supervisor.
+
+Research questions RQ1–RQ14 (bachelor level)
+
+
+                                                                                        Page 3 of 50
+Each one compares existing methods under the same protocol, so it runs on a
+Kaggle/Colab GPU and needs no new algorithm. The thesis core is RQ2, RQ5, RQ9 and
+RQ11, which are hypotheses H2, H1, H3 and H5 of the Methodology doc. RQ4, RQ8, RQ10
+and RQ12 are answered by supporting notebooks. RQ1, RQ3, RQ6 and RQ7 are optional,
+and RQ13 and RQ14 are outside the thesis (Section 0).
+
+
+ #       Research question          How you answer it            Effort   Priority
+
+ RQ1     How much labeled           Label-efficiency curves at   Medium   Core
+         data can semi-             1%, 5%, 10%, 25%, 100%
+         supervised learning        labels, supervised vs
+         save for pneumonia         FixMatch/FreeMatch, 3
+         classification while       seeds
+         matching a fully
+         supervised baseline?
+
+ RQ2     Does adding ~600           Same SSL run with and        Low      Core
+         unlabeled local X-rays     without the local
+         improve accuracy on        unlabeled pool; compare
+         local-hospital images      AUROC on the labeled
+         compared with public       local test set
+         data alone?
+
+ RQ3     Which SSL family           One protocol, one            Medium   Recommended
+         (pseudo-labeling,          backbone; table of
+         Mean Teacher,              AUROC, ECE and GPU-
+         FixMatch-type, self-       hours per method
+         supervised
+         pretraining) gives the
+         best accuracy–
+         calibration–compute
+         trade-off?
+
+ RQ4     Are the model's            Grad-CAM pointing game       Medium   Recommended
+         decisions clinically       against RSNA boxes +
+         plausible (heatmaps        radiologist rating of 100
+         on lung fields, not text   heatmaps
+         markers or borders)?
+
+
+
+
+                                                                                     Page 4 of 50
+#      Research question         How you answer it            Effort   Priority
+
+RQ5    How much does             Same trained models,         Low      Core
+       performance drop          three test sets; report
+       when a model trained      AUROC drop with 95%
+       on RSNA is tested on      CIs
+       Kermany and on local
+       hospital images?
+
+RQ6    Does a chest-X-ray-       Same FixMatch setup,         Low      Recommended
+       pretrained backbone       swap only the backbone;
+       (TorchXRayVision,         compare at 5%, 10%, 25%
+       RAD-DINO) beat an         labels
+       ImageNet backbone
+       under low labels?
+
+RQ7    Do CNNs (DenseNet-        Train both families          Medium   Recommended
+       121, EfficientNetV2) or   supervised and with
+       Vision Transformers       FixMatch; plot label-
+       (ViT-B, Swin-T) work      efficiency curves
+       better when labels are
+       scarce?
+
+RQ8    How does the              Sweep 5 thresholds; track    Low      Recommended
+       FixMatch confidence       pseudo-label accuracy
+       threshold (0.80–0.98)     per epoch and final
+       affect pseudo-label       AUROC
+       quality and final
+       accuracy?
+
+RQ9    How many local            Add 0, 150, 300, 450 local   Low      Recommended
+       unlabeled X-rays are      unlabeled images;
+       needed before they        measure local-test
+       help?                     AUROC each time
+
+RQ10   How much does the         Train once on the official   Low      Recommended
+       Kermany train/test        split and once on a
+       leakage inflate           patient-level re-split;
+       reported accuracy?        compare test scores
+
+
+
+
+                                                                                  Page 5 of 50
+ #        Research question         How you answer it              Effort   Priority
+
+ RQ11     Are semi-supervised       ECE, Brier score and           Low      Recommended
+          models more over-         reliability diagrams
+          confident than            before and after
+          supervised ones, and      calibration
+          does temperature
+          scaling fix it?
+
+ RQ12     Do CLAHE contrast         Ablation: none / CLAHE /       Medium   Optional
+          enhancement and           lung crop / both; compare
+          lung-region cropping      internal and external
+          improve accuracy or       AUROC
+          generalization?
+
+ RQ13     Which class-imbalance     Three runs at 10% labels;      Low      Optional
+          strategy works best       compare sensitivity,
+          with SSL: weighted        specificity and balanced
+          loss, balanced            accuracy
+          sampling, or
+          distribution
+          alignment?
+
+ RQ14     Can the best model        Compare AUROC, model           Low      Optional (links to
+          run on an ordinary        size and ms per image                   the demo app)
+          laptop CPU after          before and after
+          ONNX INT8                 quantization
+          compression without
+          losing accuracy?
+
+
+Scope, staged
+
+     Stage A (defense core, months 1–4): binary normal vs pneumonia, trained on RSNA,
+     tested on your hospital's images. Thesis notebooks 00–12.
+     Stage B (months 4–5, only if notebook 05 is finished by the end of month 4):
+     tuberculosis (notebook D2) and nodule/mass as the X-ray sign of possible lung cancer
+     (notebook D3), each as its own binary task.
+     Stage C (if time, otherwise future work): one model for normal, pneumonia, TB and
+     nodule/mass (notebook D4), reported with its shortcut check.
+     After the thesis: multi-label findings and larger datasets.
+
+
+
+
+                                                                                          Page 6 of 50
+One point to settle with your supervisor now: to claim anything about local data, you need
+a small labeled local test set. Ask a radiologist to label 100–150 of the 600 images (Normal /
+Pneumonia) and keep them as a held-out test set that is never used for training; the
+remaining ~450–500 stay unlabeled for SSL.
+
+
+2. Benchmark datasets
+Use two public benchmarks plus your local set: RSNA Pneumonia as the main labeled
+source, Kermany as the comparison benchmark the literature expects, and your 600 local
+X-rays as unlabeled data plus a small radiologist-labeled external test set. One public
+dataset alone is the most common reason reviewers reject pneumonia papers as "not
+generalizable".
+
+
+Disease        Dataset         Images           Population      Labels               Role in your
+                                                                                     project
+
+Pneumonia      RSNA            14,863           Adults, USA;    Radiologists, with   Stage A training,
+               Pneumonia,      (normal 8,851,   one image per   opacity boxes        validation and
+               binary subset   lung opacity     patient                              internal test
+                               6,012)
+
+Pneumonia      Kermany         5,856            Children aged   Normal, bacterial,   E0 replication of
+               pediatric                        1–5,            viral                the master paper;
+                                                Guangzhou                            external test
+
+Pneumonia      Epic            3,355 (train     Bangladesh      Normal,              Bangladeshi
+               Chittagong      642, test                        pneumonia;           external test
+                               2,713)                           labeler not
+                                                                documented
+
+Tuberculosis   TBX11K          11,200 in the    China           Healthy, sick non-   Stage B training
+                               paper; 8,400                     TB, TB, with TB      (D2); its unlabeled
+                               with public                      boxes                test folder is a
+                               labels                                                pool
+
+Tuberculosis   Shenzhen,       662, 138         China, USA      TB, normal           External TB tests
+               Montgomery
+
+Nodule /       NODE21          4,882 (1,134     Mixed public    Radiologists, with   Stage B training
+mass                           with nodules)    sources         boxes                (D3); 37 GB
+                                                                                     download
+
+Nodule /       NIH ChestX-     5,606            Adults, USA     Text-mined from      Lighter alternative
+mass           ray14, 5%                                        reports              for D3
+               sample
+
+
+
+
+                                                                                                     Page 7 of 50
+Disease      Dataset         Images          Population   Labels              Role in your
+                                                                              project
+
+Nodule /     JSRT            247 (154 with   Japan        Confirmed           Small external
+mass                         a nodule)                    diagnoses           test; also inside
+                                                                              NODE21
+
+All three    VinDr-CXR       18,000          Vietnam      Radiologists;       Cleanest external
+                                                          pneumonia, TB,      test for D4
+                                                          lung tumor, no      (PhysioNet
+                                                          finding             access)
+
+All three    Your hospital   ~600            Bangladesh   150 to be labeled   Primary test set +
+                                                          by a radiologist    unlabeled pool
+                                                                              (~450)
+
+
+Known traps to report in your methodology (reviewers check these):
+
+    Kermany ships with only 16 validation images and a fixed test split, so create a patient-
+    disjoint validation split from the training pool and leave the official test set untouched
+    (Vangala & Peddi, 2026).
+    Some Kermany patient IDs appear in both the train and test folders, so re-split at
+    patient level (Weakly supervised localization study, 2025). Report both the official-
+    split and the patient-level result.
+    Never build a class from one dataset and another class from a different dataset (e.g.,
+    pneumonia from Kermany children, normal from RSNA adults). The model learns the
+    source, not the disease; RSNA's dataset atlas lists exactly this constructed "batch
+    effect" set as a confounded example (RSNA Atlas card). For Stage B, take every class
+    from at least two sources, or report a source-prediction test showing the model
+    cannot guess the dataset.
+    Check the licence and citation requirement of each dataset before publication; VinDr-
+    CXR and MIMIC-CXR need a PhysioNet credentialed account.
+
+Local data checklist (before any training): ethics/IRB approval letter from the hospital,
+full de-identification (strip DICOM tags and burned-in names), a record of projection
+(PA/AP), age group (adult vs pediatric decides whether RSNA or Kermany is the closer
+source), and machine type.
+
+Dataset priority for your team
+
+
+
+
+                                                                                             Page 8 of 50
+ Priority          Datasets               Used for               Where to get it
+
+ Must (Stage A)    RSNA binary            Training, E0           Kaggle; the hospital
+                   subset; Kermany;       replication, primary
+                   your hospital's        test and local pool
+                   images
+
+ Must (Stage A)    Epic Chittagong        Second                 Mendeley Data (DOI
+                                          Bangladeshi            10.17632/wndbd5r26y)
+                                          external test
+
+ Should (Stage     TBX11K; Shenzhen       TB notebook D2         Kaggle or the authors'
+ B)                and Montgomery                                page; U.S. National Library
+                                                                 of Medicine
+
+ Should (Stage     NODE21 or the NIH      Nodule/mass            Zenodo record 5548363;
+ B)                5% sample; JSRT        notebook D3            Kaggle; JSRT website
+
+ Could             VinDr-CXR              External test for      PhysioNet (credentialed;
+                                          the three-disease      apply early)
+                                          notebook D4
+
+ Out (over         COVID-19               —                      —
+ 20,000 images,    Radiography
+ or reuses RSNA    Database; NIH
+ images)           ChestX-ray14 (full);
+                   CheXpert; MIMIC-
+                   CXR; PadChest
+
+
+Keep the "Must" datasets for the defense. The Stage B datasets are needed only after the
+gate at the end of month 4.
+
+Review note on Section 2A (14 Nov): under the 20,000-image rule, the pools U-VinDr and
+U-Pretrain and the configurations C3 and C4 are outside the thesis. C0, C1 and C2
+correspond to experiments E1, E2 and E3.
+
+
+2A. Secondary datasets and unlabeled image pools
+Use RSNA as the main secondary benchmark, a public Bangladeshi set as a second
+external test, and four unlabeled pools: RSNA with labels hidden, your ~450–500 local
+images, other Bangladeshi images, and VinDr-CXR. Bigger, less related pools (NIH,
+CheXpert) go into self-supervised pretraining only.
+
+
+                                                                                         Page 9 of 50
+Secondary (public) labeled datasets
+
+Dataset           Images        Labels           Population        Access                  Role for you
+
+RSNA              26,684        Opacity / no     Adults, USA       Kaggle                  Main
+Pneumonia         (train        opacity / not    (subset of NIH                            benchmark:
+Detection         release)      normal +         ChestX-ray14)                             labeled subsets
+Challenge                       boxes                                                      + hidden-label
+                                                                                           unlabeled pool
+
+Kermany           5,856         Normal /         Children 1–5 y,   Mendeley Data, Kaggle   Anchor
+pediatric                       bacterial /      China                                     replication;
+pneumonia                       viral                                                      pediatric cross-
+                                                                                           dataset test
+
+Epic Chittagong   3,355         Normal /         Bangladesh,       Mendeley Data (DOI      Second
+primary CXR set   (train 642,   pneumonia        2025              10.17632/wndbd5r26y)    Bangladeshi
+                  test 2,713)                                                              external test;
+                                                                                           strengthens
+                                                                                           RQ2 and RQ5
+
+Bangladesh        4,350         Normal /         Hospitals in      Mendeley Data           Unlabeled
+hospital CXR                    COVID / viral    Bangladesh,                               Bangladeshi
+set (Talukder)                  pneumonia /      per the                                   pool (images
+                                lung opacity     description                               only); check
+                                                                                           provenance
+                                                                                           first
+
+COVID-19          ~21,000       COVID / viral    Mixed sources     Kaggle                  Stage B multi-
+Radiography                     pneumonia /                                                class
+Database                        lung opacity /
+(Qatar Univ. +                  normal
+Univ. of Dhaka)
+
+TB Chest X-ray    7,000         TB / normal      Compiled from     IEEE DataPort, Kaggle   Stage B TB
+Database          (3,500 TB                      NLM, Belarus,                             class; drop
+(Qatar + Dhaka)   + 3,500                        NIAID and                                 images that
+                  normal)                        RSNA                                      came from
+                                                                                           RSNA
+
+Shenzhen +        662 + 138     TB / normal      China, USA        NLM                     Small external
+Montgomery                                                                                 TB test
+
+VinDr-CXR         18,000        22 local + 6     Adults,           PhysioNet               Asian-
+                                global           Vietnam           (credentialed)          population
+                                findings,                                                  unlabeled pool;
+                                radiologist-                                               Stage C labels
+                                labeled
+
+
+
+
+                                                                                                     Page 10 of 50
+Dataset           Images        Labels             Population     Access                  Role for you
+
+VinDr-PCXR        9,125         36 findings, 15    Children,      PhysioNet               Pediatric option
+                  studies       diseases,          Vietnam        (credentialed)          if your local
+                  (7,728        pediatric                                                 images are
+                  train /       radiologist                                               mostly children
+                  1,397 test)
+
+NIH ChestX-       112,120       14 findings,       Adults, USA    NIH Box                 Self-supervised
+ray14                           text-mined                                                pretraining
+                                                                                          pool (minus
+                                                                                          RSNA images)
+
+CheXpert,         ~224k /       Text-mined         USA, Spain,    Stanford AIMI, BIMCV,   Only if you
+PadChest,         ~160k /       findings           USA            PhysioNet               pretrain your
+MIMIC-CXR-        ~377k                                                                   own encoder;
+JPG                                                                                       RAD-DINO
+                                                                                          already learned
+                                                                                          from these
+
+
+The Epic Chittagong set is the most valuable find: it is Bangladeshi, binary pneumonia,
+and its 2,713-image test split is far larger than your 100–150 local test images. Its
+description does not say who assigned the labels, so state that as a limitation, keep its
+test split untouched, and check its licence before publishing. The 282-image Bangladeshi
+child pneumonia set on Mendeley was captured with phone cameras, so leave it out.
+
+
+Unlabeled image pools
+
+ Pool         Source                     Approx.          Match to your      Use in
+                                         images           target
+
+ U-RSNA       RSNA training              Up to            Same task, US      Every SSL run (standard
+              split, labels              ~18,000          adults             protocol)
+              hidden except              (70% of
+              the chosen 1–25%           RSNA)
+
+ U-Local      Your hospital              ~450–500         Exact target       FixMatch/FreeMatch +
+              images not in the                           domain             local alignment (RQ2,
+              local test                                                     RQ9)
+
+
+
+
+                                                                                                    Page 11 of 50
+ Pool       Source                Approx.     Match to your      Use in
+                                  images      target
+
+ U-BD       Talukder              ~5,000      Same country,      Extra target-like pool
+            Bangladesh set                    other hospitals    (RQ2 extension)
+            (labels ignored) +
+            Epic Chittagong
+            train split (labels
+            ignored)
+
+ U-VinDr    VinDr-CXR             15,000      Nearby Asian       Open-set SSL experiment
+            training images                   population,        (paper 2)
+            (labels ignored)                  many diseases
+
+ U-         NIH ChestX-ray14      ~100,000    General chest      SimCLR/DINO
+ Pretrain   minus RSNA                        X-rays             pretraining for M10 only
+            images, plus all
+            pools above
+
+
+Leakage and quality rules for every pool
+
+ 1. No test image ever enters a pool: RSNA test, Kermany test, Epic Chittagong test and
+    your local test are excluded by ID and by pHash.
+ 2. RSNA images are a subset of NIH ChestX-ray14; remove them from U-Pretrain using
+   the RSNA-to-NIH mapping file published on the challenge page.
+ 3. The TB Chest X-ray Database includes RSNA images; drop those before using it
+    anywhere RSNA is a test set.
+ 4. Run near-duplicate checks between U-BD and the COVID-19 Radiography Database:
+    re-shared Kaggle images often reappear in new uploads.
+ 5. Apply exactly the Phase 1 preprocessing to every pool, and add a source column to
+   the manifest.
+ 6. FixMatch assumes unlabeled images contain only your classes. Pools with many other
+    diseases (U-VinDr, U-Pretrain) are open-set: use them for pretraining, or filter with a
+   confidence/OOD score and report them as a separate experiment.
+
+
+
+
+                                                                                          Page 12 of 50
+Pool configurations to run
+
+ Config    Labeled      Unlabeled                    Tests                         RQ
+
+ C0        RSNA 1–      U-RSNA                       Standard SSL gain over        RQ1,
+           25%                                       supervised                    RQ3
+
+ C1        RSNA 10%     U-RSNA + U-Local (0, 150,    Value of local unlabeled      RQ2,
+                        300, 450)                    images                        RQ9
+
+ C2        RSNA 10%     U-RSNA + U-Local + U-BD      Value of same-country         RQ2
+                                                     public images
+
+ C3        RSNA 10%     U-RSNA + U-Local + U-        Open-set unlabeled data:      Paper 2
+                        VinDr                        help or harm
+
+ C4        RSNA 10%     C1 pools, encoder            Self-supervised               RQ6
+                        pretrained on U-Pretrain     pretraining vs RAD-DINO
+
+
+Test every configuration on the same three external sets: your local test (primary), the
+Epic Chittagong test split (secondary Bangladeshi), and the Kermany test (pediatric
+cross-dataset).
+
+
+
+
+                                                                                        Page 13 of 50
+3. Master pipeline at a glance
+
+
+
+
+master pipeline · 3 inputs, 5 phases
+
+Public benchmarks and the local unlabeled pool feed training. The radiologist-labeled local
+images go through the same preprocessing but are touched only in Phase 3, so the
+external result stays honest. Sections 4–8 detail each phase.
+
+
+3A. Anchor paper: replicate DT-SC first
+Start by reproducing the baselines of Zhang et al., "Judge Like a Real Doctor: Dual
+Teacher Sample Consistency Framework for Semi-supervised Medical Image
+Classification", IEEE Transactions on Emerging Topics in Computational Intelligence
+
+
+
+                                                                                     Page 14 of 50
+9(5): 3364–3375, 2025 (dblp record, arXiv full text). It is the closest published match to
+your project: semi-supervised, pneumonia chest X-rays, an IEEE Transactions journal,
+labeled ratios from 5% to 20%, 16 SSL methods compared under one protocol, and
+significance tests. Check the journal's current SJR quartile before citing it as Q1.
+
+Their setup vs yours
+
+
+ Item                DT-SC paper                               Your replication
+
+ Data                Kermany pneumonia set, 5,856              Same split first, then a patient-level
+                     images, 3 classes (normal,                re-split
+                     bacterial, viral); 5,233 train / 200
+                     val / 423 test
+
+ Labeled ratios      5%, 10%, 15%, 20% (rest                   Same, plus 1%, 25%, 100%
+                     unlabeled)
+
+ Backbone, input     CvT-13, 256×256                           DenseNet-121 and EfficientNetV2-S
+                                                               (fit a free GPU); CvT-13 if time
+                                                               allows
+
+ Training            Adam, LR 1e-4, 100 epochs, batch          Same
+                     64 (16 labeled + 48 unlabeled),
+                     EMA 0.999
+
+ Repeats and         Mean ± SD over runs; paired t-            3 seeds, paired t-test plus DeLong
+ statistics          tests on accuracy and F1                  test and bootstrap 95% CI
+
+ Metrics             Accuracy, AUC, precision, recall,         Same, plus sensitivity, specificity
+                     F1                                        and ECE
+
+ Compute             Two RTX 3090 GPUs                         One GPU (Kaggle / Colab / lab PC)
+
+ Code                No repository linked in the arXiv         Implemented in notebook
+                     version                                   02_E0_replication (own code, no
+                                                               USB library); 50 epochs with
+                                                               patience 15
+
+
+Numbers to reproduce (their Table II, 20% labels, Kermany 3-class)
+
+
+ Method                      Labels used                    Accuracy (%)     AUC (%)      F1 (%)
+
+ Supervised upper bound      100%                           92.27            97.80        91.52
+
+
+
+
+                                                                                                   Page 15 of 50
+ Method                    Labels used             Accuracy (%)    AUC (%)    F1 (%)
+
+ Supervised baseline       20%                     87.66           95.33      86.52
+
+ Pseudo-label              20% + 80% unlabeled     88.89           96.15      87.99
+
+ Mean Teacher              20% + 80% unlabeled     89.75           96.56      88.29
+
+ FixMatch                  20% + 80% unlabeled     90.06           96.12      89.25
+
+ DT-SC (theirs)            20% + 80% unlabeled     90.58           97.74      89.80
+
+
+At 10% labels they report the supervised baseline at 82.53% accuracy and DT-SC at
+87.50%, so SSL helps most when labels are scarcest. That is exactly your RQ1.
+
+Replication plan (weeks 6–9 of the timeline)
+
+ 1. Train the supervised baseline (20%) and upper bound (100%) on their split. Pass mark:
+    within about 2 accuracy points of 87.66% and 92.27%.
+ 2. Run Pseudo-label, Mean Teacher and FixMatch at 20% with the same backbone and
+    settings. Pass mark: same ranking as their table.
+ 3. Repeat at 5%, 10%, 15% to draw your first label-efficiency curve.
+ 4. Re-split Kermany at patient level and rerun steps 1–2. The score difference answers
+    RQ10 (leakage effect).
+ 5. Move the working pipeline to RSNA (binary) and the local test set; this is where your
+   own contribution starts.
+
+What you add beyond the anchor paper: a patient-level split, a second public dataset
+(RSNA), a local external test from Bangladesh, CXR-pretrained backbones, calibration,
+and a working web demo. None of these appear in DT-SC, which reports only internal
+random-split results.
+
+
+3B. How to use the notebooks
+The whole study runs from Colab notebooks that share one code library. Either run the 13
+stage notebooks (00–12) in order, or run 99_all_in_one with the parts you want
+switched on. They implement experiments E0–E10 of the Methodology and Experimental
+Design doc. Where an earlier phase section of this plan differs, the notebooks and that
+doc are current.
+
+
+
+
+                                                                                       Page 16 of 50
+What is in pneumossl_notebooks.zip : notebooks 00 – 12 , 99_all_in_one.ipynb ,
+README.md (run guide) and pneumossl_lib.py (a reference copy: every notebook writes
+its own).
+
+One-time setup
+
+ 1. Unzip and upload the notebooks to Google Drive, e.g.
+    MyDrive/pneumossl_notebooks/ . Open one with Open with › Google Colaboratory.
+ 2. In Colab: Runtime › Change runtime type › T4 GPU. Every notebook prints a warning if
+    it runs without a GPU.
+ 3. RSNA access: sign in at kaggle.com and accept the rules at kaggle.com/c/rsna-
+    pneumonia-detection-challenge/rules. Under Kaggle › Settings › API › Create New
+    Token, note your username and key. In Colab, add them as Secrets named
+     KAGGLE_USERNAME and KAGGLE_KEY (key icon on the left, notebook access on). If the
+    download still fails, run import kagglehub; kagglehub.login() in a cell.
+ 4. Epic Chittagong: download it from Mendeley Data (DOI 10.17632/wndbd5r26y). Unzip
+    it so that MyDrive/datasets/Chest_Xray_EpicChittagong_Dataset/ holds train/
+    and test/ , which is the default EPIC_DIR .
+ 5. Your hospital's images: wait until local_labels.csv is final (patient IDs filled in, the
+    150 test images labeled by the radiologist). Then put the images and that file in
+    MyDrive/datasets/local_hospital/ . Until then, set LOCAL_DIR = None in notebook
+    00.
+ 6. Open 00_setup_and_data , choose Runtime › Run all, and allow Drive access when
+    asked. At the end, every line of the leakage report must say OK.
+ 7. Commit the manifests/ and splits/ files from MyDrive/pneumossl/ to your
+    GitHub repository: they define your study.
+
+Run order
+
+
+
+
+                                                                                        Page 17 of 50
+notebook run order · 13 notebooks, 1 required path
+
+Each notebook needs only the ones above it; 01, 02 and 09 can run as soon as 00 is done,
+and 06, 08 and 09 can wait if time runs short.
+
+What each notebook produces. Times are rough Colab T4 estimates from your v1 run
+(about 11 s per supervised epoch, about 55 s per FixMatch epoch). Each run prints its own
+minutes, so plan sessions from the first real runs. Minimum for the defense: 00, 01, 02, 04,
+05, 07, 10, 11, 12.
+
+
+
+
+                                                                                      Page 18 of 50
+Notebook            Produces                            Time (T4)            Needs first
+
+00 Setup and        manifest, image cache,              30–60 min first      Kaggle
+data                duplicates, frozen patient-level    time                 account
+                    split, Table T1
+
+01 EDA              figures, source-prediction test,    5–15 min             00
+                    decision gate
+
+02 E0 replication   Table T2 vs DT-SC (Kermany 3-       2–3 h                00 (Kermany
+                    class, 20% labels, 3 seeds)                              only)
+
+03 Tuning           tuned_params.json                   10+ h at 20 trials   00
+(optional)
+
+04 E1 gap           Table T3: AUROC drop on             4–7 h                00
+                    external sets (H1)
+
+05 E2 + E3          Tables T4–T5: main result (H2),     9–15 h               00, 04
+                    dose–response (H3)
+
+06 E4               Table T6: entropy vs random         3–5 h after          05, radiologist
+                    labels (H4)                         labelling
+
+07 E5 + E9          Table T7, reliability diagrams,     30–60 min            04, 05
+                    robustness curves
+
+08 E6–E8            Tables T8a–c: τ, preprocessing,     6–20 h (parts can    05
+                    backbones                           be switched off)
+
+09 E10 hybrid       Table T10, H6                       30–90 min            00 (05 for H6)
+
+10 Explainability   sanity check, pointing game,        20–40 min            05
+                    shortcut test, errors, subgroups,
+                    rating sheet
+
+11 Statistics and   all tables rebuilt from saved       5–15 min             any finished
+tables              results                                                  runs
+
+12 Export and       model registry, inference.py ,      5 min                04, 05 (02 for
+app                 FastAPI app + web page, API                              3-class)
+                    test
+
+
+
+
+                                                                                       Page 19 of 50
+Working with the notebooks
+   Change settings only in the settings cell. That cell holds the SETTINGS dictionary
+   plus experiment values such as SEEDS and N_POOL . Every value is saved with each
+   result.
+   After a Colab disconnect, open the notebook and Run all again. Finished runs print
+   [done] and are loaded from Drive, not retrained.
+   Before your hospital data is ready, set POOL_SOURCE='epic' and
+   PRIMARY_TEST='epic' to practise E2–E4 with the Epic Chittagong train folder as the
+   unlabeled pool. Without RSNA, TRAIN_SOURCE='kermany' also runs. Both are practice
+   only.
+   Write every protocol change down with L.log_decision('what changed and
+   why') ; the log is logs/decision_log.md .
+   Stay on one platform per experiment. Colab saves to Drive; Kaggle saves to
+   /kaggle/working/pneumossl , which you must download before the session ends.
+
+Where the results are (inside MyDrive/pneumossl/ )
+
+
+ Folder                         Holds
+
+ results/runs/                  one JSON per run: settings, metrics with 95% CI,
+                                threshold, temperature, minutes, commit, split ID
+
+ preds/                         per-image predictions; all statistics are computed
+                                from these
+
+ curves/ , tb/ or mlruns/       per-epoch curves; TensorBoard or MLflow logs
+
+ tables/ , figures/             Tables T1–T10 as CSV, every plot
+
+ labels_todo/                   files for the radiologist (E4 labels, Grad-CAM rating
+                                sheet)
+
+ export/ , pneumossl_app.zip    exported models and the web app
+
+
+Radiologist steps
+
+ 1. Before notebook 00 includes your hospital: label the 150 test images in
+    local_labels.csv . Aim for at least 50 pneumonia cases (Methodology doc, Section
+   7).
+
+
+
+
+                                                                                        Page 20 of 50
+ 2. Notebook 06 (E4) writes labels_todo/al_labels_TODO.csv . The radiologist fills in
+    label (normal or pneumonia), then saves it as al_labels.csv and re-runs 06.
+ 3. Notebook 10 writes labels_todo/radiologist_rating/ . The radiologist rates each
+   heatmap plausible, partly or implausible in ratings_TODO.csv , then saves it as
+   ratings.csv .
+
+Common problems
+
+
+ Message or symptom        Cause                          Fix
+
+ "Frozen split would       data or local_labels.csv       Find what changed. If the
+ change" or "Split hash    changed after the split was    change is intended, run
+ mismatch"                 frozen                          L.freeze_roles(df,
+                                                          force=True) in notebook 00
+                                                          once and log the reason
+
+ "Google Drive could not   Colab sign-in issue            Files panel › Drive icon, same
+ be mounted"                                              Google account, re-run the cell
+
+ "RSNA download failed"    rules not accepted or no       Setup steps 3 and 4 above
+                           Kaggle credentials
+
+ CUDA out of memory        GPU too small for the batch    Lower BATCH to 8 for every
+                                                          method, and log the change
+
+ "images are not in the    data added after notebook 00   Re-run notebook 00
+ cache"                    ran
+
+ Colab GPU limit reached   free-tier quota                Continue the next day; finished
+                                                          runs are kept
+
+
+
+
+3C. Progress and decision log
+The supervised baseline is replicated; FixMatch is not yet, and the notebooks are ready
+for the full E0 run with 3 seeds. Newest first.
+
+
+
+
+                                                                                      Page 21 of 50
+ Date        Item                                  Detail
+
+ 2026-11-    Plan review and disease               Scope cut to about 30 must-do runs
+ 14          notebooks D1–D4                       (Section 0). Four stand-alone notebooks
+                                                   added for pneumonia, TB, nodule/mass
+                                                   and all three (Section 3D). Executed end
+                                                   to end on synthetic data; not yet run on
+                                                   the real datasets or on a GPU
+
+ 2026-11-    Notebooks v1.0 delivered              13 stage notebooks + all-in-one, one
+ 13                                                shared library. Executed end to end on
+                                                   synthetic data; not yet run on the real
+                                                   datasets or on a GPU
+
+ 2026-11-    E0 v1 run (Colab T4, seed 42 only)    Supervised: accuracy 87.02%, AUROC
+ 13                                                95.41 (paper 87.66 / 95.33) → replicated.
+                                                   FixMatch: 86.54% / 95.91 (paper 90.06 /
+                                                   96.12) → not reproduced; McNemar vs
+                                                   supervised p = 0.78
+
+ 2026-11-    E0 v1 diagnosis                       FixMatch stopped at epoch 12 while the
+ 13                                                mask ratio was still rising (0.11 → 0.78) and
+                                                   pseudo-label accuracy fell (0.97 → 0.86);
+                                                   its predictions drifted toward "viral".
+                                                   Validation and test shared 24 patients
+                                                   (official Kermany folders)
+
+
+Protocol decisions built into the notebooks (numbering continues D1–D10 of the
+Methodology doc)
+
+
+ ID     Decision                                    Reason
+
+ D11    50 epochs, patience 15, for every method    In v1, FixMatch stopped while still
+                                                    changing; set before seeing test results
+
+ D12    One epoch = max(labeled images ÷            Equal updates for every method; a 1%
+        batch, 50) steps, for every method          label budget still trains
+
+ D13    Duplicates = pHash distance ≤ 5 AND         Chest X-rays look alike, so pHash alone
+        pixel correlation ≥ 0.97                    flags different patients
+
+
+
+
+                                                                                            Page 22 of 50
+ ID    Decision                                        Reason
+
+ D14   Main inference = per-seed DeLong +              Wilcoxon cannot go below p = 0.25 with 3
+       bootstrap CI over test patients and             seeds or 0.0625 with 5
+       seeds; Wilcoxon reported with a caveat
+
+ D15   E4 retrains from ImageNet weights with          Keeps E4 directly comparable with E2-B
+       the extra local labels (not a fine-tune of
+       E2)
+
+ D16   Kermany split by patient (70/15/15) in the      The external Kermany test shares no
+       main study; E0 keeps the official folders       patients with training; E0 stays
+                                                       comparable with the paper
+
+ D17   Added E10 hybrid models and H6                  From the Quick Start "ML, DL or hybrid"
+                                                       analysis
+
+
+Next: run notebook 00, then 02 with SEEDS = (0, 1, 2) , and add Table T2 to this log.
+
+
+
+3D. Disease notebooks D1–D4
+Four stand-alone notebooks run one disease each from dataset import to the metrics
+tables, plus one for all three diseases. They share the same 18 sections and the same
+training code, and need no other notebook.
+
+
+Notebook       Classes      Trains on        External tests     Papers it follows   Main caution
+
+D1             normal,      Kermany          The other of the   DT-SC; FCAT;        Kermany is split
+Pneumonia      pneumonia    (default) or     two; Epic          Alshanketi et al.   by patient here,
+                            RSNA binary      Chittagong; your                       so scores are
+                            subset           hospital                               lower than in
+                                                                                    papers that use
+                                                                                    its folders
+
+D2             not TB, TB   TBX11K; its      Shenzhen;          Wang et al.; Kim    TBX11K has no
+Tuberculosis                unlabeled test   Montgomery;        et al.              patient IDs;
+                            folder is the    your hospital                          Montgomery has
+                            FixMatch pool                                           only 58 TB cases
+
+D3 Nodule /    no nodule,   NODE21, or       JSRT; your         NODE21              A nodule is a
+mass           nodule       the NIH          hospital           (Sogancioglu et     finding that
+                            ChestX-ray14                        al.); Hermoza et    needs follow-up,
+                            5% sample                           al.                 not a cancer
+                                                                                    diagnosis
+
+
+
+
+                                                                                                  Page 23 of 50
+Notebook        Classes      Trains on        External tests     Papers it follows   Main caution
+
+D4 Three        normal,      RSNA +           Shenzhen;          MPC (Xiao et        Disease and
+diseases        pneumonia,   TBX11K +         Montgomery;        al.); CARD; Musa    dataset are tied
+                TB, nodule   NODE21 or NIH    JSRT; Epic         et al.              together, so read
+                             sample, 4,000    Chittagong;                            the shortcut
+                             images each at   VinDr-CXR; your                        check first
+                             most             hospital
+
+
+What every notebook produces: Tables T1–T5 (dataset counts, split counts, results as
+mean ± SD over seeds, FixMatch minus supervised with a 95% CI, errors by sub-type) and
+Figures 1–12 (class counts, samples, brightness, copies found, split, augmentations,
+training curves, ROC and PR curves, confusion matrices, reliability diagrams, Grad-CAM,
+most confident errors). D4 adds the shortcut tables.
+
+How to use them
+
+ 1. Open one in Colab with a T4 GPU. For a first check set SEEDS=(0,) and EPOCHS=5 ,
+      then Run all.
+ 2. D1 downloads Kermany by itself. D2 and D3 try a Kaggle download; if it fails, download
+    the dataset by hand, unzip it to Drive and set its folder in the import cell (Section 3 of
+      each notebook).
+ 3. For your hospital's images set LOCAL_DIR . The folder needs local_labels.csv with
+    columns file, patient_id, label, role ; test rows carry a radiologist's label, pool
+      rows stay empty.
+ 4. Restore the defaults for the real run. Results save after every run, so after a
+      disconnect Run all skips what is finished.
+
+Decisions added with these notebooks
+
+
+ ID       Decision                                      Reason
+
+ D18      TB and nodule/mass are separate binary        One clean question per disease; each
+          tasks before any combined model               has its own external test
+
+ D19      Write "nodule/mass detection", not "lung      A chest X-ray nodule is a sign that needs
+          cancer detection"                             CT or biopsy; the datasets carry no
+                                                        confirmed cancer diagnosis, except
+                                                        JSRT
+
+
+
+
+                                                                                                 Page 24 of 50
+ ID       Decision                                     Reason
+
+ D20      In D4, report within-dataset AUROC and       Each disease comes from one dataset,
+          the shortcut tables; pooled accuracy is      so the model can learn the dataset (Zech
+          an upper bound                               et al., 2018)
+
+ D21      Stage B starts only if notebook 05 is        Keeps the main experiment safe inside
+          finished by the end of month 4               six months
+
+
+The Kaggle download names for TBX11K, Shenzhen/Montgomery and the NIH sample were
+not checked from the build environment; treat a failed download as normal and use the
+manual path.
+
+
+4. Phase 1: Data cleaning and preprocessing
+The output of this phase is a frozen, versioned dataset with a manifest CSV (one row per
+image: path, source, patient ID, label, split, flags). Every later experiment reads only the
+manifest, so results stay reproducible.
+
+Step-by-step
+
+ 1. Ingest and convert. Read DICOM with pydicom (apply VOI LUT / windowing, invert
+      MONOCHROME1), save as 16-bit or 8-bit PNG. Keep original resolution in an archive
+      folder.
+ 2. De-identify. Strip DICOM tags; detect burned-in text with OCR ( easyocr ) and mask
+      it. Mandatory for the local set.
+ 3. Quality filter. Remove non-frontal views (lateral), non-chest images, severely cropped
+    or blank images. A small view classifier or torchxrayvision view model plus manual
+      review of flagged images works well. Log every removal with a reason.
+ 4. Duplicate and near-duplicate removal. Perceptual hashing ( imagehash pHash,
+      Hamming distance ≤ 5) within and across datasets, plus CNN-embedding cosine
+      similarity for near-duplicates. Duplicates across train and test inflate accuracy.
+ 5. Patient-level split. Group by patient ID (Kermany filenames encode it; RSNA is one
+    image per patient). Stratified, patient-disjoint 70 / 15 / 15 train / validation / test. Fix the
+      random seed and save the split in the manifest.
+ 6. Label-scarcity simulation. From the training split, create labeled subsets at 1%, 5%,
+    10%, 25%, 100%; the rest becomes "unlabeled" (labels hidden). Use three different
+      seeds per fraction.
+
+
+
+
+                                                                                             Page 25 of 50
+ 7. Image preprocessing. Resize to 224×224 (CNN/ViT baselines) and 512×512 (final
+    model, if GPU allows) with aspect-preserving padding; CLAHE contrast enhancement
+    (clip 2.0, tile 8×8) as an option you ablate rather than assume; normalize to dataset
+    mean/std or ImageNet stats depending on the backbone.
+ 8. Optional lung segmentation. A pretrained lung U-Net (e.g., from torchxrayvision )
+    to crop the thoracic region; reduces shortcut learning from text markers and borders.
+    Test it as an ablation.
+ 9. Augmentation policy (training only). Weak: random resized crop (0.85–1.0), small
+    rotation ±10°, brightness/contrast ±10%. Strong (for FixMatch-type SSL):
+    RandAugment restricted to medically plausible ops plus Cutout. Avoid vertical flips;
+    treat horizontal flip as an ablation, since it moves the heart to the right.
+10. Class imbalance. Report class ratios per split; use class-weighted loss or balanced
+    sampling, never oversampling before splitting.
+11. Freeze and document. Write a datasheet: counts per class per split, removed images
+    and reasons, preprocessing parameters, and the hash of the manifest file.
+
+Preprocessing checklist (tick as you finish)
+
+
+ Step                        Tool                    Output file                  Done when
+
+ 1. Download and             kaggle CLI, sha256sum   raw/ + checksums.txt         Counts match the
+ checksum all datasets                                                            official numbers
+
+ 2. DICOM → PNG              pydicom, OpenCV         png/                         Every DICOM has
+ (RSNA, local)                                                                    one PNG,
+                                                                                  MONOCHROME1
+                                                                                  inverted
+
+ 3. De-identify local        easyocr + masking       png_local_clean/             No names or IDs
+ images                                                                           visible in a 100-
+                                                                                  image spot check
+
+ 4. Remove non-frontal,      torchxrayvision view    removed.csv (path, reason)   Every removal has a
+ blank, cropped              model + manual review                                reason
+
+ 5. Remove duplicates        imagehash pHash,        duplicates.csv               No duplicate pair
+                             embedding similarity                                 across train/val/test
+
+ 6. Patient-level 70/15/15   scikit-learn            manifest.csv with a          No patient ID in two
+ split                       StratifiedGroupKFold    split column                 splits (script check)
+
+ 7. Label fractions          pandas                  labeled_{p}_seed{s}.csv      Class ratio same as
+ 1/5/10/15/20/25/100% ×                                                           the full train split
+ 3 seeds
+
+
+
+
+                                                                                                 Page 26 of 50
+ Step                        Tool                      Output file                Done when
+
+ 8. Resize 224 and 512,      OpenCV                    img224/ , img512/          All images open,
+ pad to square                                                                    correct size
+
+ 9. CLAHE and lung-          OpenCV, torchxrayvision   img224_clahe/ ,            Visual check of 50
+ crop versions (for          segmentation              img224_lung/               random images
+ ablation)
+
+ 10. Compute                 NumPy                     stats.json (mean, std)     Computed on train
+ normalization stats                                                              split only
+
+ 11. Datasheet               Markdown / LaTeX table    DATASHEET.md               Counts per class
+                                                                                  per split, removals,
+                                                                                  parameters,
+                                                                                  manifest hash
+
+
+    Steps 1–2 done
+    Steps 3–5 done (local set reviewed by a teammate)
+    Step 6 split frozen and committed to Git/DVC
+    Steps 7–10 done
+    Datasheet reviewed by supervisor
+
+
+5. Phase 2: Models to compare
+Review note (14 Nov): only DenseNet-121 with the supervised baseline and FixMatch is
+must-do. Pseudo-Label, Mean Teacher and other backbones are optional;
+FlexMatch/FreeMatch, the self-supervised group and the "proposed" multi-part method
+are outside the thesis. The code is your own ( pneumossl_lib.py ), not the USB library. See
+Section 0.
+
+Compare three groups under one identical protocol: supervised baselines, classic SSL
+algorithms, and self-supervised-pretrained or foundation backbones. Your proposed
+method then sits on top of the strongest group. A 2025 Scientific Reports study found
+supervised learning often beat self-supervised paradigms on small, imbalanced medical
+sets (Espis et al., 2025), so a strong supervised baseline is not optional.
+
+
+ Group                    Model                         Why include it          Library
+
+ A. Supervised            DenseNet-121 (ImageNet)       CheXNet-standard        timm , PyTorch
+ baseline                                               backbone
+
+
+
+
+                                                                                                  Page 27 of 50
+Group            Model                          Why include it        Library
+
+A. Supervised    EfficientNetV2-S,              Modern CNNs, good     timm
+baseline         ConvNeXt-T                     accuracy per FLOP
+
+A. Supervised    ViT-B/16 or Swin-T             Transformer           timm
+baseline                                        comparison
+
+B. Classic SSL   Pseudo-Labeling (self-         Simplest SSL          USB / custom
+                 training)                      reference
+
+B. Classic SSL   Mean Teacher                   Consistency via       USB
+                                                EMA teacher
+
+B. Classic SSL   FixMatch                       Weak-to-strong        USB
+                                                consistency +
+                                                confidence
+                                                threshold; the
+                                                standard SSL
+                                                baseline
+
+B. Classic SSL   FlexMatch / FreeMatch          Adaptive per-class    USB
+                                                thresholds; better
+                                                under imbalance
+
+C. Self-         SimCLR or DINO                 Uses unlabeled        lightly , solo-
+supervised       pretraining on all unlabeled   images without        learn
+pretraining      CXRs, then fine-tune           pseudo-labels
+
+C. Foundation    RAD-DINO (ViT-B, DINOv2        Strong CXR-specific   rad-dino ,
+backbone         on ~880K CXRs)                 features; linear      Hugging Face
+                                                probe + fine-tune
+
+C. Foundation    TorchXRayVision                Cheap CXR-domain      torchxrayvision
+backbone         DenseNet (CXR-                 initialization
+                 pretrained)
+
+D. Proposed      CXR-pretrained backbone        Your contribution     Built on USB
+                 + FixMatch/FreeMatch
+                 with calibrated,
+                 uncertainty-filtered
+                 pseudo-labels and domain
+                 alignment to local images
+
+
+
+
+                                                                                     Page 28 of 50
+What makes "D" a contribution, not a re-run: pick one or two mechanisms, test each in an
+ablation, and justify it with a problem you measured in groups B–C.
+
+     Calibrated pseudo-labels: apply temperature scaling on the validation set before
+     thresholding, so the 0.95 confidence cut means 95% correct.
+     Uncertainty filtering: keep a pseudo-label only if MC-dropout or ensemble
+     disagreement is low (UPS-style).
+     Distribution alignment for local images: FixMatch with distribution alignment, or a
+     domain-adversarial / batch-norm adaptation term between public and local unlabeled
+     batches.
+     Anatomy-aware consistency: strong augmentation applied only inside the lung mask,
+     keeping lesions intact.
+
+Training defaults, as set in the notebooks: AdamW, learning rate 1e-4, weight decay 1e-4,
+cosine schedule, 50 epochs with early stopping (patience 15), batch 16 labeled + 3×
+unlabeled for FixMatch, confidence threshold 0.95, unlabeled loss weight 1.0 with a ramp-
+up over the first 10% of steps, EMA 0.999, class-weighted loss, mixed precision. These are
+starting values chosen to fit a T4 GPU, not tuned values; the FixMatch paper itself uses a
+7× unlabeled batch and far more steps, so say this in the Methods chapter.
+
+Model run list (what you actually train, in this order)
+
+
+Run     Model                     Type            Label        Datasets         Seeds Answers
+                                                  ratios
+
+M1      DenseNet-121 (ImageNet)   Supervised      5, 10, 20,   Kermany, RSNA    3     RQ1, anchor
+                                  baseline        100%                                replication
+
+M2      EfficientNetV2-S          Supervised      5, 10, 20,   RSNA             3     RQ7
+        (ImageNet)                baseline        100%
+
+M3      ViT-B/16 or Swin-T        Supervised      10,          RSNA             3     RQ7
+                                  baseline        100%
+
+M4      DenseNet-121 + Pseudo-    SSL             5, 10,       Kermany, RSNA    3     RQ1, RQ3
+        Label                                     20%
+
+M5      DenseNet-121 + Mean       SSL             5, 10,       Kermany, RSNA    3     RQ1, RQ3
+        Teacher                                   20%
+
+M6      DenseNet-121 + FixMatch   SSL             1, 5, 10,    Kermany, RSNA    3     RQ1, RQ2,
+                                                  20, 25%      (+ local pool)         RQ8
+
+M7      DenseNet-121 +            SSL (adaptive   5, 10,       RSNA (+ local    3     RQ3, RQ13
+        FreeMatch                 threshold)      20%          pool)
+
+
+
+
+                                                                                             Page 29 of 50
+Run    Model                      Type           Label       Datasets            Seeds Answers
+                                                 ratios
+
+M8     TorchXRayVision            SSL, CXR-      5, 10,      RSNA                3       RQ6
+       DenseNet + FixMatch        pretrained     20%
+
+M9     RAD-DINO linear probe,     Foundation     1, 5, 10%   RSNA                3       RQ6
+       then + FixMatch            backbone
+
+M10    Best of M6–M9 +            Proposed       1, 5, 10,   RSNA + local        3–5     RQ2, RQ5,
+       calibration + local-pool                  20%         pool; test                  RQ11
+       alignment                                             Kermany + local
+
+
+Runs M1, M4–M6 on Kermany form the anchor replication. If GPU time runs short, drop M3
+and M9 first; M1, M5, M6 and M10 are the minimum for the defense.
+
+
+6. Phase 3: Evaluation protocol and metrics
+Report AUROC as the primary metric, with sensitivity and specificity at a fixed operating
+point, on three test sets: internal (RSNA), cross-dataset (Kermany), and external local.
+Accuracy alone is not accepted by Q1 medical-imaging journals because the classes are
+imbalanced.
+
+Metrics
+
+
+ Metric                           Why                                   Report as
+
+ AUROC                            Threshold-free                        Mean ± SD over 3 seeds,
+                                  discrimination; primary               95% bootstrap CI (1,000
+                                                                        resamples)
+
+ AUPRC                            More informative under                Same
+                                  imbalance
+
+ Sensitivity (recall)             Missed pneumonia is the               At the threshold chosen on
+                                  costly error                          validation (Youden J or
+                                                                        sensitivity ≥ 0.95)
+
+ Specificity                      False alarms                          Same threshold
+
+ Precision, F1, balanced          Complete confusion-matrix             Same threshold
+ accuracy, MCC                    view
+
+
+
+
+                                                                                                Page 30 of 50
+ Metric                       Why                              Report as
+
+ Expected Calibration Error   Whether 0.9 confidence           Before and after
+ (ECE), Brier score           means 90% correct; reliability   temperature scaling
+                              diagram
+
+ Pseudo-label accuracy and    Diagnoses SSL behaviour          Curve per epoch
+ coverage                     over training
+
+ Params, GFLOPs, inference    Deployability                    One row per model
+ ms/image (CPU and GPU)
+
+
+Experimental design
+
+   Label-efficiency curve: every model at 1%, 5%, 10%, 25%, 100% labels, 3 seeds each.
+   This curve is the central figure of the thesis.
+   With vs without local unlabeled images: the experiment that answers research
+   question 2.
+   Ablations of the proposed method: remove one component at a time (calibration,
+   uncertainty filter, domain alignment, CLAHE, lung crop).
+   Statistical tests: DeLong test for paired AUROC differences; McNemar for paired
+   predictions at the threshold; Wilcoxon signed-rank across seeds; Holm correction for
+   multiple comparisons.
+   Same workflow for all paradigms: a 2025 EMBC study showed that comparing one-
+   stage supervised training against two-stage self-supervised pipelines biases
+   conclusions (Espis et al., 2025). Use the same head, epochs budget and tuning budget
+   for every model.
+
+Explainability and error analysis
+
+   Grad-CAM / Grad-CAM++ (CNNs) and attention rollout (ViTs) on 50 correct and 50
+   wrong test cases; ask the radiologist to rate whether the heatmap overlaps the lesion
+   (pointing game against RSNA boxes gives a quantitative score).
+   Failure gallery by category: AP portable films, pediatric vs adult, devices and tubes,
+   poor exposure.
+   Follow the CLAIM 2024 checklist when writing; it is what Radiology: AI and many Q1
+   reviewers use.
+
+
+
+
+                                                                                      Page 31 of 50
+6A. Training tables and metrics to calculate
+Fill these eight tables from your experiment tracker; together they are Chapter 4
+(Results) and the core tables of paper 1. Every number is mean ± SD over seeds unless the
+column says otherwise.
+
+Metric formulas (TP, TN, FP, FN from the confusion matrix at the frozen threshold)
+
+ \text{Sensitivity} = \frac{TP}{TP+FN} \qquad \text{Specificity} = \frac{TN}
+ {TN+FP} \qquad \text{Precision} = \frac{TP}{TP+FP}
+
+
+ F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Sensitivity}}
+ {\text{Precision} + \text{Sensitivity}} \qquad \text{Balanced Acc} =
+ \frac{\text{Sensitivity} + \text{Specificity}}{2}
+
+
+ \text{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)
+ (TN+FN)}}
+
+
+ \text{ECE} = \sum_{b=1}^{B} \frac{|S_b|}{N} \left| \text{acc}(S_b) -
+ \text{conf}(S_b) \right| \qquad \text{Brier} = \frac{1}{N} \sum_{i=1}^{N}
+ (p_i - y_i)^2
+
+
+AUROC and AUPRC come from sklearn.metrics.roc_auc_score and
+average_precision_score ; use 15 bins for ECE. For multi-class (Kermany 3-class) report
+macro-averaged AUROC and F1.
+
+Log every epoch: training loss (supervised and unlabeled parts), validation AUROC,
+learning rate, pseudo-label mask ratio (share of unlabeled images above threshold) and
+pseudo-label accuracy (on the hidden labels). These give the training-curve figures.
+
+T1. Dataset statistics after preprocessing
+
+
+Dataset   Split                           Normal Pneumonia Total   Patients Removed (reason)
+
+RSNA      Train
+
+RSNA      Val
+
+RSNA      Test
+
+Kermany Train / Val / Test
+
+Local     Unlabeled pool / Labeled test
+
+
+T2. Training configuration per run
+
+
+
+                                                                                           Page 32 of 50
+Run     Backbone Input   Optimizer,   Epochs /     Batch     Threshold   λ           EMA     GPU-
+                         LR           iterations   (L + U)   τ           unlabeled           hours
+
+M1                                                           —           —           —
+
+M6
+
+M10
+
+
+T3. Main results on RSNA internal test (one block per label ratio: 1, 5, 10, 20%)
+
+
+Model        Labels AUROC AUPRC Sensitivity Specificity F1           Balanced   MCC      p vs
+                                                                     Acc                 supervised
+                                                                                         (DeLong)
+
+M1           10%                                                                         —
+Supervised
+DenseNet-
+121
+
+M4 Pseudo-   10%
+Label
+
+M5 Mean      10%
+Teacher
+
+M6           10%
+FixMatch
+
+M7           10%
+FreeMatch
+
+M8 CXR-      10%
+pretrained
++ FixMatch
+
+M9 RAD-      10%
+DINO +
+FixMatch
+
+M10          10%
+Proposed
+
+M1           100%                                                                        —
+Supervised
+(upper
+bound)
+
+
+T4. Anchor replication on Kermany 3-class, 20% labels (paper vs yours)
+
+
+
+
+                                                                                              Page 33 of 50
+Method           Paper               Your           Paper      Your    Paper       Your       Your F1, patient-
+                 accuracy            accuracy       AUC        AUC     F1          F1         level split
+
+Supervised       87.66                              95.33              86.52
+20%
+
+Pseudo-label     88.89                              96.15              87.99
+
+Mean Teacher     89.75                              96.56              88.29
+
+FixMatch         90.06                              96.12              89.25
+
+Supervised       92.27                              97.80              91.52
+100%
+
+
+T5. Generalization across datasets (trained on RSNA, 10% labels)
+
+
+Model               AUROC            AUROC              AUROC local   Drop           Sensitivity      Specificity
+                    RSNA             Kermany            (external)    internal →     local            local
+                    (internal)       (cross-dataset)                  local
+
+M1 Supervised
+
+M6 FixMatch,
+no local pool
+
+M6 FixMatch +
+local pool
+
+M10 Proposed
+
+
+T6. Ablation of the proposed method (RSNA 10% labels; local test)
+
+
+Variant         Calibration Uncertainty         Local-pool      CLAHE Lung         AUROC        AUROC         ECE
+                            filter              alignment             crop         internal     local
+
+Full M10        ✓                ✓              ✓               ✓      ✓
+
+− calibration   ✗                ✓              ✓               ✓      ✓
+
+− uncertainty   ✓                ✗              ✓               ✓      ✓
+filter
+
+− local         ✓                ✓              ✗               ✓      ✓
+alignment
+
+− CLAHE         ✓                ✓              ✓               ✗      ✓
+
+− lung crop     ✓                ✓              ✓               ✓      ✗
+
+
+T7. Calibration before and after temperature scaling
+
+
+
+                                                                                                              Page 34 of 50
+Model            Temperature T ECE before ECE after Brier before Brier after
+
+M1 Supervised
+
+M6 FixMatch
+
+M10 Proposed
+
+
+T8. Efficiency and deployment
+
+
+Model           Params   GFLOPs Size       Size     ms/image    ms/image       AUROC   AUROC
+                (M)             FP32       INT8     GPU         laptop CPU     FP32    INT8
+                                (MB)       (MB)
+
+M1
+DenseNet-
+121
+
+M9 RAD-
+DINO
+
+M10
+Proposed
+
+
+Figures to produce from these tables: label-efficiency curve (AUROC vs label %, one line
+per model, from T3), ROC and PR curves for the top 3 models, reliability diagrams (T7),
+confusion matrices on the local test, threshold sweep for FixMatch (RQ8), and a Grad-
+CAM gallery.
+
+
+7. Phase 4: Optimization and model selection
+Review note (14 Nov): hyperparameter search is optional (Could). The thesis result uses
+the fixed defaults of Section 5 for every method, which keeps the comparison fair and
+saves GPU time. If you tune, tune on the validation set only and give every method the
+same budget. See Section 0.
+
+Select the final model by validation AUROC at the 10% label setting, break ties by
+calibration (lower ECE) and then by inference speed, and only then look at the test sets
+once. Choosing by test-set score is the leakage reviewers look for first.
+
+ 1. Hyperparameter search with Optuna (TPE sampler, median pruner), 30–50 trials per
+    top-3 model, on the validation split only. Search space: learning rate, weight decay,
+    confidence threshold (0.80–0.98), unlabeled loss weight λ (0.5–2), unlabeled ratio μ
+    (3–7), augmentation strength, input size (224 / 384 / 512).
+
+
+
+                                                                                         Page 35 of 50
+ 2. Training tricks (each kept only if it helps on validation): layer-wise LR decay for ViTs,
+    label smoothing 0.1, EMA weights, early stopping on validation AUROC (patience 10),
+    gradient clipping.
+ 3. Calibration: fit temperature scaling on validation; report ECE before and after.
+ 4. Threshold selection: pick the operating point on validation (sensitivity ≥ 0.95 for a
+    screening tool) and freeze it before testing.
+ 5. Ensembling (optional): average the best 3 seeds or best 2 architectures; report its
+    gain separately so the single-model result stays visible.
+ 6. Deployment optimization: export the chosen model to ONNX, apply FP16 or INT8
+    dynamic quantization, and verify that AUROC drops by less than 0.005 after
+    compression. Record latency on a normal laptop CPU, which is the realistic
+    Bangladeshi clinic hardware.
+ 7. Track everything in Weights & Biases or MLflow: config, seed, manifest hash, git
+    commit, metrics. The results tables in the thesis are exported from this, not typed by
+    hand.
+
+Ways to optimize the models (pick per stage; test each on validation only)
+
+
+ Stage               Method                      What it does      Apply to       Keep it if
+
+ Initialization      CXR-pretrained weights      Starts from X-    All runs       Validation
+                     (TorchXRayVision, RAD-      ray features      from M8 on     AUROC
+                     DINO)                       instead of                       rises at 5–
+                                                 ImageNet                         10% labels
+
+ Initialization      Self-supervised             Learns            M10            Gain over
+                     pretraining (SimCLR /       features from                    CXR-
+                     DINO) on all unlabeled      unlabeled X-                     pretrained
+                     images incl. local          rays before                      weights
+                                                 fine-tuning
+
+ Hyperparameters     Optuna TPE search, 30–      Finds LR,         Top 3          Always
+                     50 trials, median pruning   weight decay,     models         (report
+                                                 τ, λ, μ                          search
+                                                                                  space)
+
+
+
+
+                                                                                         Page 36 of 50
+Stage            Method                     What it does      Apply to      Keep it if
+
+Learning rate    Cosine decay with 5%       Stable            All           Smoother
+                 warm-up; layer-wise LR     convergence,                    validation
+                 decay for ViTs             protects                        curve
+                                            pretrained
+                                            layers
+
+SSL threshold    Fixed τ sweep (0.80–       Balances          M6, M7        Higher
+                 0.98) vs adaptive          pseudo-label                    pseudo-
+                 (FreeMatch/FlexMatch)      quantity and                    label
+                                            quality                         accuracy at
+                                                                            same mask
+                                                                            ratio
+
+SSL weighting    λ ramp-up over the first   Avoids            M4–M7,        Fewer
+                 10% of training            trusting early,   M10           early
+                                            noisy pseudo-                   collapses
+                                            labels
+
+Imbalance        Class-weighted loss,       Prevents bias     All           Balanced
+                 balanced sampler,          toward                          accuracy
+                 distribution alignment     pneumonia                       improves
+                                            class                           (RQ13)
+
+Regularization   Label smoothing 0.1,       Reduces           Supervised    Train–val
+                 weight decay, dropout in   overfitting on    runs          gap
+                 head, mixup (supervised    few labels                      shrinks
+                 only)
+
+Weights          EMA of weights (0.999);    Smoother,         All           Test-time
+                 stochastic weight          better-                         stability
+                 averaging in the last      generalizing                    across
+                 20% of epochs              final model                     seeds
+
+Stopping         Early stopping on          Saves GPU         All           Always
+                 validation AUROC,          time, avoids
+                 patience 10                overfitting
+
+Inference        Test-time augmentation     Averages          Final model   AUROC
+                 (flip-free: small crops,   predictions                     gain >
+                 ±5°)                       over views                      0.005
+
+
+
+
+                                                                                   Page 37 of 50
+ Stage                Method                      What it does    Apply to       Keep it if
+
+ Calibration          Temperature scaling on      Makes           Final model    Always
+                      validation                  probabilities                  (RQ11)
+                                                  trustworthy
+
+ Ensembling           Average 3 seeds or 2        Reduces         Final model    Gain
+                      backbones                   variance        (report        justifies 2–
+                                                  between runs    separately)    3×
+                                                                                 inference
+                                                                                 cost
+
+ Compression          ONNX export, FP16,          Fast CPU        Final model    AUROC
+                      INT8 dynamic                inference for                  drop <
+                      quantization; optional      the web app                    0.005
+                      knowledge distillation to                                  (RQ14)
+                      MobileNetV3
+
+
+
+
+8. Phase 5: Demo web application
+Review note (14 Nov): the must-do demo is the FastAPI app with one HTML page that
+notebook 12 exports ( pneumossl_app.zip ). ONNX INT8 quantization, Next.js and Docker
+are outside the thesis. See Section 0.
+
+Build a React (Next.js) frontend talking to a FastAPI backend that serves the ONNX
+model; it shows a prediction with a Grad-CAM heatmap for any uploaded X-ray and a
+dashboard of the evaluation metrics from Phase 3. Streamlit or Gradio is acceptable if
+time is short, but a React + API split looks more like a real system at the defense.
+
+Pages
+
+
+ Page                  What it shows
+
+ Predict               Upload PNG/JPG/DICOM → class, calibrated
+                       probability, confidence band ("uncertain, refer to
+                       radiologist" when probability is between the two
+                       thresholds), Grad-CAM overlay with opacity slider,
+                       inference time
+
+
+
+
+                                                                                        Page 38 of 50
+ Page                  What it shows
+
+ Compare               Same image run through 2–3 models side by side
+                       (e.g., supervised DenseNet vs FixMatch vs
+                       proposed)
+
+ Metrics dashboard     ROC and PR curves, confusion matrix, label-
+                       efficiency curve, calibration diagram, per-dataset
+                       table (internal / cross-dataset / local) — read from
+                       the exported results JSON
+
+ Batch evaluate        Upload a labeled folder or CSV → the app computes
+                       AUROC, sensitivity, specificity, confusion matrix
+                       live (good for the committee to test with their own
+                       images)
+
+ About / model card    Training data, intended use, limitations, "research
+                       use only, not a medical device" notice
+
+
+Backend API (FastAPI)
+
+    POST /predict → {label, probability, uncertain, heatmap_png_base64,
+    model_version, ms}
+    POST /evaluate → metrics for an uploaded labeled batch
+
+    GET /metrics/{model} → stored test-set results
+
+    GET /health , GET /models
+
+The same preprocessing code as training (imported from one shared Python package), an
+input check that rejects non-chest images using the view classifier from Phase 1, and no
+image storage by default (privacy).
+
+Deployment: Docker Compose (frontend + backend); run locally for the defense with no
+internet dependency; optionally deploy the backend to Hugging Face Spaces or Render
+and the frontend to Vercel for a public demo link in the paper.
+
+
+9. Requirements, roles and timeline
+The must-do work is about 30 training runs, roughly 15–25 hours on a free Colab or Kaggle
+T4 GPU, spread over six months (Section 0). The earlier estimate of about 150 runs is
+withdrawn. The tables below list the original, larger tool set; what the notebooks really
+
+
+
+
+                                                                                        Page 39 of 50
+need is a Google account, Colab with a T4 GPU, about 15 GB of Drive space and a Kaggle
+account. One exception: NODE21 is a 37 GB download, so notebook D3 can use the NIH
+ChestX-ray14 5% sample instead.
+
+Hardware and compute
+
+
+ Item               Minimum                               Recommended
+
+ GPU                1× NVIDIA 12 GB (RTX 3060) or         1× 24 GB (RTX 4090 / A5000) or Colab
+                    Kaggle/Colab T4                       Pro A100 hours
+
+ RAM                16 GB                                 32 GB
+
+ Storage            150 GB SSD                            500 GB SSD (NIH ChestX-ray14 alone
+                                                          is ~45 GB)
+
+ Demo               Laptop CPU, 8 GB RAM                  Same, ONNX INT8 model
+ machine
+
+
+Software stack
+
+
+ Layer                 Tools
+
+ Language / env        Python 3.11, conda or uv, Git + GitHub, DVC for data
+                       versioning
+
+ Data                  pydicom, OpenCV, scikit-image, imagehash,
+                       pandas, easyocr
+
+ Modeling              PyTorch 2.x, timm, torchvision; own FixMatch code
+                       in pneumossl_lib.py; torchxrayvision only for
+                       optional experiment E6
+
+ Tuning / tracking     Optuna, Weights & Biases or MLflow
+
+ Evaluation / XAI      scikit-learn, torchmetrics, pytorch-grad-cam, scipy,
+                       statsmodels (DeLong via custom code)
+
+ Deployment            ONNX Runtime, FastAPI, Uvicorn, Next.js + Tailwind
+                       + Recharts, Docker Compose
+
+ Writing               LaTeX (Overleaf), Zotero, CLAIM 2024 checklist,
+                       draw.io for figures
+
+
+
+
+                                                                                          Page 40 of 50
+Non-technical requirements
+
+   Supervisor approval of title and scope; ethics approval and data-sharing letter from
+   the hospital for the 600 images.
+   One radiologist (or two, for inter-reader agreement) for labeling the local test subset
+   and rating heatmaps; budget about 6–8 hours of their time.
+   Dataset accounts: Kaggle (RSNA, Kermany, COVID-19 Radiography), PhysioNet
+   credentialing (VinDr-CXR, MIMIC) — credentialing takes 1–2 weeks, apply now.
+
+Suggested team split (3–4 members)
+
+   Data lead: Phase 1, manifest, datasheet, local data and radiologist coordination.
+   Modeling lead: baselines and SSL runs, Optuna, ablations.
+   Evaluation / XAI lead: metrics, statistics, Grad-CAM, figures and tables.
+   App lead: FastAPI, frontend, Docker, demo script. Everyone writes their chapter.
+
+Timeline (weeks from start)
+
+   Month 1 to mid-month 2: title approval, ethics letter, collect and anonymize the
+   hospital images, radiologist labels 150 test images, notebooks 00 and 01.
+   Late month 1 to month 2: E0, replicate the master paper (notebook 02).
+   First half of month 3: E1, labeled-fraction curve on the main dataset (notebook 03).
+   Mid-month 3 to mid-month 4: E2 and E3, local unlabeled pool and external tests
+   (notebooks 04 and 05). This is the core result.
+   Months 4–5: E5 calibration, E9 statistics, Grad-CAM, tables and figures (notebooks
+   08–11). E4, E6, E7 and E10 only if time allows.
+   End of month 4, gate: if notebook 05 is finished, start Stage B; if not, skip Stage B and
+   keep it for a later paper.
+   Month 5: Stage B, disease notebooks D2 and D3, then D4 (Section 3D).
+   Months 5–6: web demo from notebook 12.
+   From month 2 onward: write one thesis chapter as each experiment finishes.
+   Month 6: defense; turn Chapters 3–5 into the first journal manuscript.
+
+Open question: your defense date. Once you share it, these weeks can be mapped to
+calendar dates.
+
+
+
+
+                                                                                       Page 41 of 50
+10. Literature review, 2024–2026
+This section now holds only the twelve papers that pass your rule: chest X-ray, published
+2024–2026, in a journal ranked Q1 or Q2 by SCImago, with a DOI. Conference papers,
+preprints, book chapters, Q3 journals and the self-supervised and foundation-model
+streams were removed in the 14 Nov review. Most semi-supervised papers test on one
+public dataset with a random split; very few test on a new population, report calibration or
+ship a working tool.
+
+
+10.1 Paper comparison
+
+Paper           Journal, year,   Task           Method            Data and        Reported         Limitation    What you
+                quartile                                          labels          result                         take from it
+
+Zhang et al.,   IEEE Trans.      Pneumonia, 3   Semi-             Kermany,        20%:             Random        Master
+DT-SC           Emerging         classes        supervised:       5,856; 5, 10,   accuracy         split, one    paper;
+                Topics in                       Mean Teacher      15, 20%         90.58, AUC       dataset, no   baselines to
+                Computational                   + location        labeled         97.74            external      replicate
+                Intelligence,                   consistency +                     (FixMatch        test
+                2025, Q1                        contrastive                       90.06 / 96.12)
+                                                "scatter"
+                                                teacher
+
+Li et al.,      Computerized     Pneumonia (+   Semi-             Pneumonia       Competitive      No            Recent
+FCAT            Medical          2 non-X-ray    supervised:       chest X-ray;    with state of    calibration   method to
+                Imaging and      sets)          teacher–          label share     the art          or external   cite
+                Graphics,                       student, multi-   not in                           test
+                2025, Q1                        scale feature     abstract
+                                                consistency,
+                                                adversarial
+                                                perturbation
+
+Alshanketi      J. Imaging       Pneumonia,     Transfer          Kermany,        SSL              Only Mean     Cross-region
+et al.          Informatics in   binary         learning, class   BRAX,           promising on     Teacher; no   testing idea
+                Medicine,                       weighting,        CheXpert;       imbalanced       FixMatch
+                2024, Q1                        Mean Teacher,     several         data             family
+                                                zero/few-shot     settings,
+                                                                  cross-region
+
+Wang et al.     J. Imaging       TB detection   Semi-             3,498           AUC 0.878        Single        Same recipe
+                Informatics in                  supervised:       hospital        internal;        hospital;     as yours;
+                Medicine,                       EfficientNetV2    images;         0.838            unlabeled     shows the
+                2024, Q1                        + pseudo-         Shenzhen        Montgomery,      pool from     external
+                                                labels on a       662 and         0.806            another       drop
+                                                public            Montgomery      Shenzhen         country
+                                                unlabeled pool    138 as tests
+
+Kim et al.      J. Applied       TB detection   Source-free       6 unseen        Higher F1 and    Needs a       Adapting to
+                Clinical         across sites   domain            target sites;   AUROC on all     trained       a new
+                Medical                         adaptation        unlabeled       target sites     source        hospital
+                Physics, 2026,                  with ranking-     target data                      model; TB     without its
+                Q1                              based pseudo-     only                             only          labels
+                                                labels
+
+
+
+
+                                                                                                                       Page 42 of 50
+Paper          Journal, year,   Task             Method              Data and         Reported         Limitation    What you
+               quartile                                              labels           result                         take from it
+
+Sogancioglu    IEEE Trans.      Nodule           Supervised          NODE21,          Challenge        Not semi-     The X-ray
+et al.,        Medical          detection        detection +         4,882; full      results; tests   supervised;   route to lung
+NODE21         Imaging, 2024,                    synthetic           box labels       how              detection     cancer
+               Q1                                nodule                               generated        task
+                                                 generation                           nodules help
+                                                                                      detection
+
+Hermoza et     Computerized     Early tumor      Weakly              NLST             State-of-the-    Needs         Cancer signs
+al.            Medical          localization     supervised:         screening X-     art C-index      survival      learned
+               Imaging and                       survival labels     rays; time-      and              follow-up     without
+               Graphics,                         only; Grad-         to-death, no     localization     data          lesion labels
+               2024, Q1                          CAM                 boxes            on their
+                                                 localization                         benchmark
+
+Xiao et al.,   IEEE Trans.      Multi-label      Weak-to-            CheXpert,        Effective on     Very large    FixMatch
+MPC            Medical          findings         strong              MIMIC-CXR;       both             datasets      idea
+               Imaging, 2024,                    pseudo-label        one positive     datasets         only          extended to
+               Q1                                consistency at      label per                                       multi-label
+                                                 image, feature      image
+                                                 and batch level
+
+Wang &         Medical &        Multi-label      Semi-               Multi-view X-    Macro-           Needs         Dynamic
+Ding, CARD     Biological       chest disease    supervised          rays + text;     AUROC            lateral       confidence
+               Engineering &                     curriculum          partial labels   75.9%            views and     thresholds
+               Computing,                        with dynamic                         (77.0% with      text
+               2026, Q2                          thresholds;                          text)
+                                                 frontal + lateral
+                                                 views + clinical
+                                                 text
+
+Thiam et al.   Scientific       Cardiomegaly     Semi-               Chest X-         Robust in a      Different     Interpretable
+               Reports, 2024,                    supervised          rays; few        cross-           disease;      output from
+               Q1                                heart and lung      pixel-level      domain test      needs         SSL
+                                                 segmentation,       labels                            some
+                                                 then                                                  masks
+                                                 cardiothoracic
+                                                 ratio
+
+Musa et al.    Scientific       Cross-           Supervised          X-ray            Reduces the      Needs         Motivates
+               Reports, 2025,   population       adversarial         datasets         cross-           target        testing on
+               Q1               classification   domain              from             population       labels        your own
+                                                 adaptation          different        performance                    population
+                                                                     populations;     drop
+                                                                     labeled
+                                                                     source and
+                                                                     target
+
+Espis et al.   Scientific       Pneumonia (+     Supervised vs       Pneumonia        Supervised       Few SSL       Keep a
+               Reports, 2025,   MRI, OCT         self-               X-rays, mean     beat the SSL     methods       strong
+               Q1               tasks)           supervised,         1,214 training   paradigms in     tested        supervised
+                                                 repeated over       images           most small-                    baseline;
+                                                 random seeds                         set                            repeat seeds
+                                                                                      experiments
+
+
+
+
+                                                                                                                           Page 43 of 50
+Quartiles: SCImago SJR 2025 as listed on ResearchJournalRank; Computerized Medical
+Imaging and Graphics from Researcher.Life (year not stated). Journal metadata from
+PubMed. Quartiles change every year, so recheck each on scimagojr.com before you cite
+it as Q1 or Q2.
+
+
+10.2 Datasets used in these papers
+
+ Dataset            Used by             Images     Setting in those         For your project
+                                                   papers
+
+ Kermany            DT-SC, FCAT,        5,856      Random split; DT-        Use (notebooks 02
+ pediatric          Alshanketi et al.              SC: 5,233 / 200 /        and D1)
+                                                   423, 5–20% labeled
+
+ Shenzhen,          Wang et al.         662, 138   External TB tests        Use (D2 external
+ Montgomery                                                                 tests)
+
+ NODE21             Sogancioglu et      4,882      Nodule detection         Use (D3)
+                    al.                            and generation
+
+ NIH ChestX-        Wang et al.         112,120    Unlabeled pool for       Over 20,000: only
+ ray14                                             pseudo-labels            the 5% sample
+                                                                            (5,606) is used
+
+ CheXpert,          Xiao et al.,        over       Official splits, text-   Over 20,000:
+ MIMIC-CXR,         Alshanketi et al.   20,000     mined labels             reference only
+ BRAX                                   each
+
+
+
+10.3 Research gaps (write these into Chapter 2)
+Twelve gaps come out of the review. "Must", "Should" and "Could" in the last column
+follow the scope table in Section 0, so a gap marked Could is named in the thesis as future
+work, not claimed as filled.
+
+
+
+
+                                                                                          Page 44 of 50
+#    Gap                     Evidence from the        How your project         RQ / scope
+                             review                   fills it
+
+G1   One dataset with a      DT-SC uses only          Patient-level re-split   RQ5, RQ10;
+     random split            Kermany with a           of Kermany plus the      Must
+                             random split;            RSNA binary subset
+                             Kermany has
+                             patients in both
+                             train and test
+
+G2   No external test on a   None of the              150 radiologist-         RQ2, RQ5;
+     new population          reviewed papers          labeled local images     Must
+                             tests on South Asian     + Epic Chittagong
+                             X-rays; Wang et al.'s    test folder
+                             TB AUC fell from
+                             0.878 to 0.806 on
+                             Shenzhen
+
+G3   Small local unlabeled   Wang et al. use a        Add 0, 150, 300, 450     RQ2, RQ9;
+     pools untested          large foreign            local unlabeled          Must
+                             unlabeled pool; Kim      images
+                             et al. adapt with
+                             unlabeled target
+                             data; no paper
+                             measures how many
+                             local unlabeled
+                             images FixMatch
+                             needs
+
+G4   Methods and             DT-SC compares           Same workflow for        RQ3, RQ6,
+     backbones not           SSL methods on one       supervised and           RQ7; Should
+     compared under one      backbone; Espis et       FixMatch; other
+     protocol                al. show conclusions     backbones only if
+                             depend on set size       time allows
+                             and label availability
+
+G5   Calibration not         No reviewed paper        ECE and Brier score      RQ11; Must
+     reported                reports ECE or           before and after
+                             reliability diagrams     temperature scaling
+
+
+
+
+                                                                                       Page 45 of 50
+#     Gap                   Evidence from the      How your project       RQ / scope
+                            review                 fills it
+
+G6    FixMatch threshold    No Q1/Q2 paper in      Five-value τ sweep     RQ8; Should
+      not studied           this review studies    with pseudo-label
+                            the confidence         accuracy curves
+                            threshold on chest
+                            X-rays
+
+G7    Class imbalance       Alshanketi et al.      Class-weighted loss    Could
+      handling unclear      used class weights;    in every run;
+                            no reviewed paper      comparing
+                            compares               strategies is future
+                            imbalance              work
+                            strategies inside
+                            SSL
+
+G8    Gains reported        Espis et al. needed    Mean ± SD over         All; Must
+      without statistics    repeated seeds to      seeds, 95% CIs,
+                            judge supervised vs    McNemar and
+                            SSL; most other        DeLong tests
+                            papers give single
+                            numbers without
+                            confidence intervals
+
+G9    Explanations shown    Grad-CAM figures       Pointing game on       RQ4; Must
+      but not validated     are common but         RSNA boxes +           (boxes),
+                            rarely checked         radiologist rating     Should
+                            against lesion boxes                          (rating)
+                            or radiologists
+
+G10   Preprocessing         CLAHE and lung         Ablation E7: default   RQ12; Should
+      assumed, not tested   cropping are used      / CLAHE / lung crop
+                            by default in many     / horizontal flip
+                            X-ray papers
+
+G11   No deployable, low-   No reviewed paper      Exported model +       RQ14; Must
+      cost tool             reports CPU latency    FastAPI web app on
+                            or a working app       a laptop CPU
+
+
+
+
+                                                                                      Page 46 of 50
+ #      Gap                     Evidence from the      How your project       RQ / scope
+                                review                 fills it
+
+ G12    Semi-supervised lung    Only Hermoza et al.    Notebook D3:           Stage B
+        cancer detection on     (weakly supervised)    supervised vs
+        X-rays nearly absent    and NODE21             FixMatch for
+                                (supervised) cover     nodule/mass on
+                                lung cancer on X-      NODE21 or the NIH
+                                rays                   5% sample
+
+
+A caution on wording: each "no reviewed paper" statement is true for these twelve papers
+only. Before you write "no study has" in the thesis, the systematic search in the note
+below must confirm it.
+
+Contribution statement (for Chapter 1 and the paper abstract): a patient-level, multi-
+dataset benchmark of semi-supervised chest X-ray classification that adds a small local
+unlabeled pool, tests on unseen Bangladeshi images, reports calibration and statistics,
+and ships an explainable low-cost web tool.
+
+Note: this review covers what search and PubMed returned up to 14 Nov 2026 and is not a
+systematic review. Before submission, run a systematic search (Scopus + Web of Science
++ PubMed, PRISMA flow diagram) and verify each venue's current quartile on SJR.
+
+
+11. Path to Q1 publication
+Plan three papers from this one pipeline, each with a distinct claim; a Q1 reviewer rejects a
+paper whose only novelty is "higher accuracy on Kermany".
+
+
+
+
+                                                                                        Page 47 of 50
+ Paper            Claim                        Main evidence           Target journals (check
+                                                                       current SJR quartile)
+
+ 1 (right after   FixMatch with a small        Label-efficiency        Computers in Biology
+ defense)         local unlabeled pool,        curves, local-pool      and Medicine;
+                  measured against a           dose curve, local       Biomedical Signal
+                  supervised baseline for      external test,          Processing and Control;
+                  pneumonia at 10% of          calibration, DeLong     Computerized Medical
+                  labels and tested on an      tests                   Imaging and Graphics;
+                  unseen Bangladeshi                                   Scientific Reports
+                  hospital set (the
+                  direction of the result is
+                  not known until E2 and
+                  E3 are run)
+
+ 2                The same framework           Notebooks D2–D4:        IEEE Journal of
+                  applied to three             within-dataset and      Biomedical and Health
+                  diseases (pneumonia,         external results,       Informatics; Expert
+                  TB, nodule/mass), with       shortcut tables; more   Systems with
+                  source confounding           than one source per     Applications;
+                  measured and reported        class is needed         Engineering
+                                               before submission       Applications of AI
+
+ 3                Systematic review:           PRISMA review of        Artificial Intelligence
+                  semi-supervised              2020–2026 journal       Review; Computers in
+                  learning for chest X-ray     papers                  Biology and Medicine;
+                  classification under                                 Medical Image Analysis
+                  label scarcity                                       (if the benchmark is
+                                                                       very strong)
+
+
+If the hospital agrees, a short dataset paper describing the de-identified local set (e.g., in
+Data in Brief or Scientific Data) adds citations and credibility, even though not every such
+venue is Q1.
+
+Submission checklist
+
+     Code, configs and manifest on GitHub with a DOI (Zenodo); trained weights released
+     or available on request
+     CLAIM 2024 checklist completed and attached
+     At least one external test set not used in any decision
+     Mean ± SD over seeds, 95% CIs, and significance tests for every headline comparison
+
+
+
+                                                                                          Page 48 of 50
+    Calibration (ECE, reliability diagram) and failure analysis
+    Ethics approval number and data-availability statement
+    Limitations: dataset size, single local site, retrospective design, not a medical device
+    English editing; figures at 300 dpi; cover letter stating the gap in two sentences
+
+
+12. References
+The 2024–2026 papers are linked in Section 10. Add these foundational references to your
+thesis (pre-2024, cited for methods and datasets, not part of the review window):
+
+    Sohn et al., FixMatch: Simplifying semi-supervised learning with consistency and
+    confidence, NeurIPS 2020.
+    Tarvainen & Valpola, Mean Teacher, NeurIPS 2017.
+    Zhang et al., FlexMatch, NeurIPS 2021; Wang et al., FreeMatch, ICLR 2023.
+    Wang et al., USB: A unified semi-supervised learning benchmark, NeurIPS 2022
+    (code).
+    Rizve et al., UPS: uncertainty-aware pseudo-label selection, ICLR 2021.
+    Chen et al., SimCLR, ICML 2020; Oquab et al., DINOv2, 2023.
+    Rajpurkar et al., CheXNet, 2017.
+    Kermany et al., Identifying medical diagnoses and treatable diseases by image-based
+    deep learning, Cell 2018 (dataset: Mendeley Data, doi:10.17632/rscbjbr9sj.2).
+    Wang et al., ChestX-ray8, CVPR 2017; Irvin et al., CheXpert, AAAI 2019; Nguyen et al.,
+    VinDr-CXR, Scientific Data 2022.
+    Shih et al., RSNA Pneumonia Detection Challenge dataset, Radiology: AI 2019.
+    Chowdhury et al., Can AI help in screening viral and COVID-19 pneumonia?, IEEE
+    Access 2020 (COVID-19 Radiography Database).
+    Jaeger et al., Shenzhen and Montgomery TB datasets, Quant Imaging Med Surg 2014.
+    Selvaraju et al., Grad-CAM, ICCV 2017; Guo et al., On calibration of modern neural
+    networks, ICML 2017.
+    Tejani et al., CLAIM 2024 update, Radiology: AI 2024.
+
+Added in the 14 Nov review, for the disease notebooks and the statistics:
+
+    Liu et al., Rethinking computer-aided tuberculosis diagnosis, CVPR 2020 (TBX11K
+    dataset).
+
+
+
+
+                                                                                         Page 49 of 50
+   Rahman et al., Reliable tuberculosis detection using chest X-ray with deep learning,
+   segmentation and visualization, IEEE Access 2020 (TB Chest X-ray Database).
+   Sogancioglu et al., Nodule detection and generation on chest X-rays: NODE21
+   challenge, IEEE Trans. Medical Imaging 2024.
+   Shiraishi et al., Development of a digital image database for chest radiographs with
+   and without a lung nodule, American Journal of Roentgenology 2000 (JSRT).
+   Zech et al., Variable generalization performance of a deep learning model to detect
+   pneumonia in chest radiographs, PLOS Medicine 2018 (shortcut learning across
+   hospitals).
+   Adebayo et al., Sanity checks for saliency maps, NeurIPS 2018.
+   DeLong et al., Comparing the areas under two or more correlated ROC curves,
+   Biometrics 1988; Sun & Xu, Fast implementation of DeLong's algorithm, IEEE Signal
+   Processing Letters 2014.
+
+Check every entry against the publisher page when you add it to Zotero; these are listed
+from memory of well-known papers, not copied from a database export.
+
+Manage all of them in Zotero with a shared group library and export BibTeX for Overleaf.
+
+
+
+
+                                                                                    Page 50 of 50
+
