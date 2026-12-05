@@ -1,7 +1,7 @@
 {
   "version": 1,
   "repo": "Sharifulislam25/Thesis-Works",
-  "last_sync": "2026-12-02",
+  "last_sync": "2026-12-05",
   "artifacts": {
     "7d1cc97b-deda-418a-9846-cd052febcd60": {
       "title": "Phase 1 Methodology — Supervised Baselines at 256 px (RSNA, Colab T4)",
@@ -309,6 +309,20 @@
         "artifacts/literature-review-matrix-semi-supervised-pneumonia-cxr/literature-matrix.csv"
       ],
       "note": "partial: only the \"Literature matrix\" tab exported as CSV; Summary and Column guide tabs not exported"
+    },
+    "8865e0c9-4205-44c7-b79a-98873fed7f44": {
+      "title": "RSNA Pneumonia dataset: Q1/Q2 literature review",
+      "kind": "Sheets",
+      "version": "1794938813-b93d",
+      "url": "https://claude.ai/artifact/HqtrktksTgsJXxjJhwu1C7",
+      "path": "artifacts/rsna-pneumonia-dataset-q1-q2-literature-review/",
+      "files": [
+        "artifacts/rsna-pneumonia-dataset-q1-q2-literature-review/literature-matrix.csv",
+        "artifacts/rsna-pneumonia-dataset-q1-q2-literature-review/semi-supervised-outside-criteria.csv",
+        "artifacts/rsna-pneumonia-dataset-q1-q2-literature-review/screening-log.csv",
+        "artifacts/rsna-pneumonia-dataset-q1-q2-literature-review/method.csv"
+      ],
+      "note": "all 4 tabs saved as CSV (values only; formats and dropdown colours not kept), sheet revision 10"
     }
   },
   "project_docs": {
@@ -334,10 +348,6 @@
     }
   },
   "skipped": {
-    "8865e0c9-4205-44c7-b79a-98873fed7f44": {
-      "title": "RSNA Pneumonia dataset: Q1/Q2 literature review",
-      "reason": "Sheet cells come back inline through the connector and could not be saved to a file in this run; not marked synced so a later run retries"
-    },
     "baa63cd6-b4d0-4705-91ea-c121c5b4c8a3": {
       "title": "CAO Chapter 3 — Design Methodology",
       "reason": "matched keyword 'methodology' but is a computer-architecture course note, not thesis work"
